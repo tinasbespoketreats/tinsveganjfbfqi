@@ -869,7 +869,8 @@ function calNote() {
 }
 function newSecret() { const a = new Uint8Array(18); crypto.getRandomValues(a); return Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); }
 function viewCalendar() {
-  S.calSecret ||= (S.cal && S.cal.secret) || newSecret();
+  if (!S.calSecret) { let p = null; try { p = localStorage.getItem('tina-cal-secret'); } catch (e) {}
+    S.calSecret = (S.cal && S.cal.secret) || p || newSecret(); try { localStorage.setItem('tina-cal-secret', S.calSecret); } catch (e) {} }
   const code = CAL_SCRIPT.replace('__SECRET__', S.calSecret), on = !!S.cal;
   app.innerHTML = `<div id="calPage" class="stack">${dataNote().includes('bad') ? dataNote() : ''}<h2>Calendar and email</h2>
   ${on ? `<section class="card" id="mailCard"><h3>Sending emails</h3><p id="mailState" class="small">Checking whether your Google connection can send emails…</p>
@@ -908,7 +909,7 @@ function viewCalendar() {
   q('calCopy').onclick = async () => { try { await navigator.clipboard.writeText(code); toast('Code copied'); } catch (e) { q('calCode').select(); toast('Press and hold to copy'); } };
   q('calNow')?.addEventListener('click', async e => { e.target.disabled = true; q('calMsg').textContent = 'Updating…';
     try { await calAll(false); q('calMsg').textContent = 'Your calendar is up to date.'; } catch (x) { q('calMsg').textContent = "That didn't work: " + x.message + '. Check your connection and try again.'; } e.target.disabled = false; });
-  q('calOff')?.addEventListener('click', async () => { try { await TB.del('expenses', CAL_ID); S.calSecret = null; await load(); toast('Orders will no longer go in your calendar'); viewCalendar(); } catch (e) { toast("That didn't work. Try again."); } });
+  q('calOff')?.addEventListener('click', async () => { try { await TB.del('expenses', CAL_ID); S.calSecret = null; try { localStorage.removeItem('tina-cal-secret'); } catch (x) {} await load(); toast('Orders will no longer go in your calendar'); viewCalendar(); } catch (e) { toast("That didn't work. Try again."); } });
   q('calSave').onclick = async e => {
     const err = q('calErr'), url = q('calUrl').value.trim(); err.hidden = true;
     const bad = m => { err.textContent = m; err.hidden = false; e.target.disabled = false; };
