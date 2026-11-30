@@ -1,0 +1,28 @@
+// Tina's Bespoke Treats: menu behaviour (mobile menu button and dropdowns).
+(function () {
+  var head = document.querySelector('.site-head');
+  if (!head) return;
+  var btn = head.querySelector('.menu-toggle');
+  var drops = head.querySelectorAll('.main-nav details');
+  function setOpen(open) {
+    head.classList.toggle('open', open);
+    document.body.classList.toggle('menu-open', open);
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.querySelector('.label').textContent = open ? 'Close' : 'Menu';
+  }
+  btn.addEventListener('click', function () { setOpen(!head.classList.contains('open')); });
+  drops.forEach(function (d) {
+    d.addEventListener('toggle', function () {
+      if (d.open) drops.forEach(function (o) { if (o !== d) o.open = false; });
+    });
+  });
+  document.addEventListener('click', function (e) {
+    if (!head.contains(e.target)) drops.forEach(function (d) { d.open = false; });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { drops.forEach(function (d) { d.open = false; }); setOpen(false); }
+  });
+  head.querySelectorAll('.main-nav a').forEach(function (a) {
+    a.addEventListener('click', function () { drops.forEach(function (d) { d.open = false; }); setOpen(false); });
+  });
+})();
