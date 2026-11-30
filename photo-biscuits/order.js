@@ -90,7 +90,7 @@
     if (dateEl.value && dateEl.value < min) dateEl.value = "";
 
     // Packaging note
-    $("packNote").textContent = s.q ? "Packaging for " + s.q + " biscuits: " + (packaging(s.q) ? money(packaging(s.q)) : "free") + "." : "";
+    $("packNote").textContent = !s.q ? "" : s.method === "post" ? "Postal packaging for " + s.q + " biscuits: " + (packaging(s.q) ? money(packaging(s.q)) : "free") + "." : "Packaging is free for collection and hand delivery.";
 
     // Summary
     var lines = [], total = 0, tbc = [];
@@ -105,7 +105,7 @@
     if (s.pearls) lines.push([val("pearlColour") + " edible pearls", "Free"]);
     var wrapName = { box: "White box, no wrapping", sealed: "Individually heat-sealed", bow: "Individually wrapped with " + (s.customBow ? (val("bowCustom") || "custom") : s.bow.toLowerCase()) + " bow" }[s.wrap];
     lines.push([wrapName, "Included"]);
-    if (n) { var p = packaging(n); lines.push(["Packaging", p ? money(p) : "Free"]); total += p; }
+    if (n) { var p = s.method === "post" ? packaging(n) : 0; lines.push([s.method === "post" ? "Postal packaging" : "Packaging", p ? money(p) : "Free"]); total += p; }
     if (s.method === "collection") lines.push(["Collection, Edmonton N9", "Free"]);
     if (s.method === "delivery") { lines.push(["Hand delivery", "From £6"]); tbc.push("hand delivery"); }
     if (s.method === "post") { var pc = postage(n); lines.push(["Royal Mail Tracked 24", money(pc)]); total += pc; }
