@@ -122,7 +122,7 @@
   // Photos
   $("photos").addEventListener("change", function () {
     [].forEach.call(this.files, function (f) {
-      if (files.length >= CFG.maxFiles) return;
+      if (files.length >= CFG.maxFiles) { alertMsg("You can add up to " + CFG.maxFiles + " photos."); return; }
       if (f.size > CFG.maxMB * 1048576) { alertMsg(f.name + " is over " + CFG.maxMB + "MB, so it can't be added."); return; }
       files.push(f);
     });
