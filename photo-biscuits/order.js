@@ -101,7 +101,7 @@
       lines.push([s.q + " " + s.shape.toLowerCase() + " photo biscuits", money(BASE[s.q])]); total += BASE[s.q];
     }
     var n = s.q || 0;
-    if (s.piping) { var pr = piping(n); lines.push(["Piped outline" + (val("pipingColour") ? " (" + val("pipingColour") + ")" : "") + ", " + Math.round(pr * 100) + "p × " + n, money(pr * n)]); total += pr * n; }
+    if (s.piping) { var pr = piping(n); lines.push(["Hand-piped outline" + (val("pipingColour") ? " (" + val("pipingColour") + ")" : ""), money(pr * n)]); total += pr * n; }
     if (s.pearls) lines.push([val("pearlColour") + " edible pearls", "Free"]);
     var wrapName = { box: "White box, no wrapping", sealed: "Individually heat-sealed", bow: "Individually wrapped with " + (s.customBow ? (val("bowCustom") || "custom") : s.bow.toLowerCase()) + " bow" }[s.wrap];
     lines.push([wrapName, "Included"]);
