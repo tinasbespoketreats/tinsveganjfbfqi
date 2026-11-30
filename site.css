@@ -342,3 +342,5 @@ h1 em,h2 em{font-style:normal;color:var(--lilac-text)}
 .big-fsa{height:auto;width:clamp(200px,24vw,291px)}
 .big-fsa img{width:100%;height:auto;filter:drop-shadow(0 10px 18px rgba(51,38,74,.2))}
 @media (max-width:640px){.n-fsa{height:24px}}
+.n-fsa{height:30px}.t-fsa{height:48px}
+@media (max-width:640px){.n-fsa{height:26px}}
