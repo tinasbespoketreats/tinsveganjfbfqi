@@ -9,7 +9,7 @@
     bucket: "enquiry-uploads",
     email: "https://formsubmit.co/ajax/tinasbespoketreats@gmail.com",
     orderBook: "https://tinasbespoketreats.com/o-2addf42292e3c9bed28f7597/#enquiry/",
-    maxFiles: 20, maxMB: 15
+    maxFiles: 10, maxMB: 15
   };
   // Box prices before add-ons
   var BASE = { 6: 25, 12: 49, 18: 64, 24: 86, 30: 106, 36: 127, 42: 129, 48: 145 };
