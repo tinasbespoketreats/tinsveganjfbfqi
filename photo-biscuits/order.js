@@ -12,8 +12,8 @@
     maxFiles: 10, maxMB: 15
   };
   // Box prices before add-ons
-  var BASE = { 6: 25, 12: 43, 18: 64, 24: 86, 30: 106, 36: 127, 42: 129, 48: 145 };
-    function piping(q) { return q <= 12 ? 0.20 : 0.30; }  // icing outline price per biscuit
+  var BASE = { 6: 25, 12: 43, 18: 63, 24: 86, 30: 106, 36: 127, 42: 129, 48: 145 };
+    function piping(q) { return q <= 18 ? 0.20 : 0.30; }  // icing outline price per biscuit
   function packaging(q) { return q <= 18 ? 0 : q <= 30 ? 3.5 : q < 50 ? 4 : 6.5; }
   function postage(q) { return q <= 24 ? 9 : q <= 42 ? 15 : null; }
   var LEAD_WORKING_DAYS = 10, CUSTOM_BOW_DAYS = 14;
