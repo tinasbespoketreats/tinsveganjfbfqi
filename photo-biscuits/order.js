@@ -13,8 +13,7 @@
   };
   // Box prices before add-ons
   var BASE = { 6: 25, 12: 49, 18: 64, 24: 86, 30: 106, 36: 127, 42: 129, 48: 145 };
-  var PEARLS = 0.10;
-  function piping(q) { return q <= 12 ? 0.20 : 0.30; }  // icing outline price per biscuit
+    function piping(q) { return q <= 12 ? 0.20 : 0.30; }  // icing outline price per biscuit
   function packaging(q) { return q <= 18 ? 0 : q <= 30 ? 3.5 : q < 50 ? 4 : 6.5; }
   function postage(q) { return q <= 24 ? 9 : q <= 42 ? 15 : null; }
   var LEAD_WORKING_DAYS = 10, CUSTOM_BOW_DAYS = 14;
@@ -103,7 +102,7 @@
     }
     var n = s.q || 0;
     if (s.piping) { var pr = piping(n); lines.push(["Piped outline" + (val("pipingColour") ? " (" + val("pipingColour") + ")" : "") + ", " + Math.round(pr * 100) + "p × " + n, money(pr * n)]); total += pr * n; }
-    if (s.pearls) { lines.push([val("pearlColour") + " pearls, 10p × " + n, money(PEARLS * n)]); total += PEARLS * n; }
+    if (s.pearls) lines.push([val("pearlColour") + " pearls", "Free"]);
     var wrapName = { box: "White box, no wrapping", sealed: "Individually heat-sealed", bow: "Individually wrapped with " + (s.customBow ? (val("bowCustom") || "custom") : s.bow.toLowerCase()) + " bow" }[s.wrap];
     lines.push([wrapName, "Included"]);
     if (n) { var p = packaging(n); lines.push(["Packaging", p ? money(p) : "Free"]); total += p; }
