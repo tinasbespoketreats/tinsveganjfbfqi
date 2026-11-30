@@ -217,3 +217,18 @@ h1 em,h2 em{font-style:normal;color:var(--lilac-text)}
 .hy-photos figure{display:grid;gap:8px}
 .hy-photos img{border-radius:var(--radius);aspect-ratio:1/1;object-fit:cover;width:100%;box-shadow:var(--shadow)}
 .hy-photos figcaption{font-size:14px;color:var(--muted);font-weight:600}
+
+/* ---------- Gifting & packaging ---------- */
+.section.gifting{background:var(--cream);border-block:1px solid var(--lilac-line)}
+.gift-photos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.gift-photos figure{display:grid;gap:8px;min-width:0}
+.gift-photos img{border-radius:var(--radius);aspect-ratio:3/4;object-fit:cover;width:100%;box-shadow:var(--shadow)}
+.gift-photos figcaption{font-size:14px;font-weight:700;color:var(--muted)}
+.gift-points{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin:clamp(24px,4vw,40px) 0 0;padding:0}
+.gift-points li{background:var(--lilac-soft);border-radius:var(--radius);padding:20px;display:grid;gap:6px;align-content:start}
+.gift-points h3{color:var(--purple)}
+.gift-points p{font-size:15.5px;color:var(--ink)}
+@media (max-width:900px){.gift-points{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.gift-photos{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.gift-photos figure:first-child{grid-column:1/-1}.gift-photos figure:first-child img{aspect-ratio:4/3}.gift-points{grid-template-columns:1fr}}
+.hy-photos{grid-template-columns:repeat(3,minmax(0,1fr));max-width:1000px}
+@media (max-width:640px){.hy-photos{grid-template-columns:1fr 1fr}.hy-photos figure:first-child{grid-column:1/-1}}
