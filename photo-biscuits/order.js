@@ -1,0 +1,237 @@
+// Tina's Bespoke Treats: personalised photo biscuit order builder.
+// Works out the price as the customer chooses, blocks dates that are too soon,
+// and sends the order request (with photos) into Tina's private order book.
+(function () {
+  "use strict";
+  var CFG = {
+    supabase: "https://ecrnwmzdzvpvfxaxolpv.supabase.co",
+    key: "sb_publishable_N0yjgQiIWdJXuOllHMs8xQ_uhJxB_sU",
+    bucket: "enquiry-uploads",
+    email: "https://formsubmit.co/ajax/tinasbespoketreats@gmail.com",
+    orderBook: "https://tinasbespoketreats.com/o-2addf42292e3c9bed28f7597/#enquiry/",
+    maxFiles: 20, maxMB: 15
+  };
+  // Box prices before add-ons
+  var BASE = { 6: 22, 12: 43, 18: 64, 24: 86, 30: 106, 36: 127, 42: 129, 48: 145 };
+  var PIPING = 0.20, PEARLS = 0.10;
+  function packaging(q) { return q <= 18 ? 0 : q <= 30 ? 3.5 : q < 50 ? 4 : 6.5; }
+  function postage(q) { return q <= 24 ? 9 : q <= 42 ? 15 : null; }
+  var LEAD_WORKING_DAYS = 10, CUSTOM_BOW_DAYS = 14;
+  // Bank holidays in England (no baking days)
+  var HOLIDAYS = ["2026-12-25", "2026-12-28", "2027-01-01", "2027-03-26", "2027-03-29", "2027-05-03", "2027-05-31", "2027-08-30", "2027-12-27", "2027-12-28",
+    "2028-01-03", "2028-04-14", "2028-04-17", "2028-05-01", "2028-05-29", "2028-08-28", "2028-12-25", "2028-12-26"];
+  var DRAFT = "tbt-photo-order";
+
+  var form = document.getElementById("pbForm");
+  if (!form) return;
+  var $ = function (id) { return document.getElementById(id); };
+  var started = Date.now(), files = [];
+  function money(n) { return "£" + n.toFixed(2); }
+  function val(n) { var el = form.elements[n]; if (!el) return ""; if (el.length && !el.tagName) { for (var i = 0; i < el.length; i++) if (el[i].checked) return el[i].value; return ""; } return el.type === "checkbox" ? el.checked : (el.value || "").trim(); }
+  function iso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+  function nice(s) { var p = s.split("-"); return new Date(+p[0], p[1] - 1, +p[2]).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" }); }
+
+  function earliest(customBow) {
+    var d = new Date(); d.setHours(12, 0, 0, 0);
+    var n = 0;
+    while (n < LEAD_WORKING_DAYS) {
+      d.setDate(d.getDate() + 1);
+      var day = d.getDay();
+      if (day !== 0 && day !== 6 && HOLIDAYS.indexOf(iso(d)) < 0) n++;
+    }
+    if (customBow) {
+      var c = new Date(); c.setHours(12, 0, 0, 0); c.setDate(c.getDate() + CUSTOM_BOW_DAYS);
+      if (c > d) d = c;
+    }
+    return iso(d);
+  }
+
+  function qty() {
+    var q = val("qty");
+    if (q === "more") { var m = parseInt(val("qtyMore"), 10); return isNaN(m) ? null : m; }
+    return parseInt(q, 10);
+  }
+
+  function state() {
+    var q = qty(), more = val("qty") === "more";
+    var s = { q: q, more: more, shape: val("shape"), piping: val("piping"), pearls: val("piping") && val("pearls"),
+      wrap: val("wrap"), bow: val("bow"), method: val("method") };
+    s.customBow = s.wrap === "bow" && s.bow === "custom";
+    s.canPost = !more && q && q <= 42 && s.wrap === "sealed";
+    return s;
+  }
+
+  function update() {
+    var s = state();
+    $("moreWrap").hidden = !s.more;
+    $("pipingMore").hidden = !s.piping;
+    $("pearlMore").hidden = !s.pearls;
+    $("bowMore").hidden = s.wrap !== "bow";
+    $("bowCustomWrap").hidden = !s.customBow;
+    $("bowCustomNote").hidden = !s.customBow;
+
+    // Postage only for heat-sealed orders of up to 42
+    var post = form.querySelector('input[name="method"][value="post"]');
+    post.disabled = !s.canPost;
+    $("postChoice").classList.toggle("off", !s.canPost);
+    $("postSmall").textContent = s.canPost ? "£9 for up to 24 biscuits, £15 for 30 to 42." :
+      (s.more || (s.q && s.q > 42)) ? "Not available for orders over 42 biscuits." : "Choose “individually heat-sealed, no bow” to post your order.";
+    if (!s.canPost && post.checked) { form.querySelector('input[name="method"][value="collection"]').checked = true; s.method = "collection"; }
+    // White box only can't be posted (handled above) and is for collection/delivery
+    $("postcodeWrap").hidden = s.method !== "delivery";
+    $("addressWrap").hidden = s.method !== "post";
+    $("dateLabel").textContent = s.method === "post" ? "Date you need them by" : s.method === "delivery" ? "Delivery date" : "Collection date";
+
+    // Dates
+    var min = earliest(s.customBow), dateEl = $("date");
+    dateEl.min = min;
+    $("dateHint").textContent = "The earliest date you can choose is " + nice(min) + (s.customBow ? ", as custom bow colours need at least 2 weeks." : ", as photo biscuits need at least 10 working days.") +
+      (s.method === "post" ? " Posted orders are sent a few days before this date." : "");
+    if (dateEl.value && dateEl.value < min) dateEl.value = "";
+
+    // Packaging note
+    $("packNote").textContent = s.q ? "Packaging for " + s.q + " biscuits: " + (packaging(s.q) ? money(packaging(s.q)) : "free") + "." : "";
+
+    // Summary
+    var lines = [], total = 0, tbc = [];
+    if (s.more) {
+      lines.push([(s.q || "?") + " " + s.shape.toLowerCase() + " photo biscuits", "To confirm"]);
+      tbc.push("the biscuit price");
+    } else {
+      lines.push([s.q + " " + s.shape.toLowerCase() + " photo biscuits", money(BASE[s.q])]); total += BASE[s.q];
+    }
+    var n = s.q || 0;
+    if (s.piping) { lines.push(["Piped outline" + (val("pipingColour") ? " (" + val("pipingColour") + ")" : "") + ", 20p × " + n, money(PIPING * n)]); total += PIPING * n; }
+    if (s.pearls) { lines.push([val("pearlColour") + " pearls, 10p × " + n, money(PEARLS * n)]); total += PEARLS * n; }
+    var wrapName = { box: "White box, no wrapping", sealed: "Individually heat-sealed", bow: "Individually wrapped with " + (s.customBow ? (val("bowCustom") || "custom") : s.bow.toLowerCase()) + " bow" }[s.wrap];
+    lines.push([wrapName, "Included"]);
+    if (n) { var p = packaging(n); lines.push(["Packaging", p ? money(p) : "Free"]); total += p; }
+    if (s.method === "collection") lines.push(["Collection, Edmonton N9", "Free"]);
+    if (s.method === "delivery") { lines.push(["Hand delivery", "From £6"]); tbc.push("hand delivery"); }
+    if (s.method === "post") { var pc = postage(n); lines.push(["Royal Mail Tracked 24", money(pc)]); total += pc; }
+    $("sumLines").innerHTML = lines.map(function (l) { return "<dt>" + esc(l[0]) + "</dt><dd>" + esc(l[1]) + "</dd>"; }).join("");
+    var t = money(total) + (tbc.length ? " +" : "");
+    $("sumTotal").textContent = t; $("barTotal").textContent = t;
+    $("sumExtra").textContent = tbc.length ? "Plus " + tbc.join(" and ") + ", which I'll confirm with you." : "";
+    form._total = total; form._lines = lines; form._tbc = tbc;
+    saveDraft();
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+
+  // Photos
+  $("photos").addEventListener("change", function () {
+    [].forEach.call(this.files, function (f) {
+      if (files.length >= CFG.maxFiles) return;
+      if (f.size > CFG.maxMB * 1048576) { alertMsg(f.name + " is over " + CFG.maxMB + "MB, so it can't be added."); return; }
+      files.push(f);
+    });
+    this.value = ""; drawFiles();
+  });
+  function drawFiles() {
+    $("fileList").innerHTML = files.map(function (f, i) { return '<li><span>Photo ' + (i + 1) + ": " + esc(f.name) + '</span><button type="button" data-i="' + i + '" aria-label="Remove ' + esc(f.name) + '">Remove</button></li>'; }).join("");
+  }
+  $("fileList").addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) { files.splice(+b.dataset.i, 1); drawFiles(); } });
+  function alertMsg(m) { var el = $("pbErr"); el.textContent = m; el.hidden = false; }
+
+  // Draft saving (so nothing is lost if the page is closed)
+  function saveDraft() {
+    try { var d = {}; [].forEach.call(form.elements, function (el) { if (!el.name || el.type === "file" || el.name === "website") return; if (el.type === "radio") { if (el.checked) d[el.name] = el.value; } else d[el.name] = el.type === "checkbox" ? el.checked : el.value; }); localStorage.setItem(DRAFT, JSON.stringify(d)); } catch (e) {}
+  }
+  try {
+    var d = JSON.parse(localStorage.getItem(DRAFT) || "null");
+    if (d) [].forEach.call(form.elements, function (el) { if (!el.name || !(el.name in d) || el.type === "file") return; if (el.type === "radio") el.checked = el.value === d[el.name]; else if (el.type === "checkbox") el.checked = d[el.name]; else el.value = d[el.name]; });
+  } catch (e) {}
+
+  form.addEventListener("input", update);
+  form.addEventListener("change", update);
+  form.addEventListener("submit", function (e) { e.preventDefault(); });
+  update();
+
+  // Checks before sending
+  function check() {
+    var s = state(), need = [];
+    if (s.more && (!s.q || s.q < 54 || s.q % 6)) need.push(["qtyMore", "the number of biscuits (54 or more, in 6s)"]);
+    if (s.piping && !val("pipingColour")) need.push(["pipingColour", "your outline colour"]);
+    if (s.customBow && !val("bowCustom")) need.push(["bowCustom", "your bow colour"]);
+    if (s.method === "delivery" && !val("postcode")) need.push(["postcode", "your delivery postcode"]);
+    if (s.method === "post" && !val("address")) need.push(["address", "your postal address"]);
+    if (!val("date")) need.push(["date", "your date"]);
+    else if (val("date") < $("date").min) need.push(["date", "a date on or after " + nice($("date").min)]);
+    if (!files.length) need.push(["photos", "at least one photo"]);
+    if (!val("name")) need.push(["name", "your name"]);
+    if (!/^\S+@\S+\.\S+$/.test(val("email"))) need.push(["email", "a valid email"]);
+    if (val("phone").replace(/\D/g, "").length < 10) need.push(["phone", "your phone number"]);
+    if (need.length) { alertMsg("Please add " + need.map(function (n) { return n[1]; }).join(", ") + "."); var f = $(need[0][0]); if (f) f.focus(); return false; }
+    $("pbErr").hidden = true; return true;
+  }
+
+  function uuid() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    return "10000000-1000-4000-8000-100000000000".replace(/[018]/g, function (c) { return (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16); });
+  }
+  function safe(n) { return n.toLowerCase().replace(/[^a-z0-9.]+/g, "-").replace(/^-+|-+$/g, "").slice(-60) || "file"; }
+  function shrink(f) {
+    return new Promise(function (res) {
+      if (!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size < 2.5 * 1048576) return res(f);
+      var im = new Image(), u = URL.createObjectURL(f);
+      im.onload = function () {
+        var s = Math.min(1, 2800 / Math.max(im.width, im.height));
+        var c = document.createElement("canvas"); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s);
+        c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+        c.toBlob(function (b) { res(b && b.size < f.size ? new File([b], f.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : f); }, "image/jpeg", 0.9);
+      };
+      im.onerror = function () { res(f); };
+      im.src = u;
+    });
+  }
+
+  $("pbSend").addEventListener("click", async function () {
+    if (form.elements.website.value) return;              // spam trap
+    if (Date.now() - started < 5000) return;             // too fast to be a person
+    if (!check()) return;
+    var btn = this; btn.disabled = true; btn.textContent = "Sending…";
+    var s = state(), id = uuid(), uploaded = [], failed = 0;
+    for (var i = 0; i < files.length; i++) {
+      btn.textContent = "Uploading photo " + (i + 1) + " of " + files.length + "…";
+      try {
+        var f = await shrink(files[i]), path = id + "/" + (i + 1) + "-" + safe(f.name);
+        var r = await fetch(CFG.supabase + "/storage/v1/object/" + CFG.bucket + "/" + path, { method: "POST", headers: { apikey: CFG.key, "Content-Type": f.type || "application/octet-stream", "x-upsert": "false" }, body: f });
+        if (!r.ok) throw 0;
+        uploaded.push({ path: path, name: files[i].name, label: "Photo " + (i + 1) });
+      } catch (e) { failed++; }
+    }
+    btn.textContent = "Sending…";
+    var methodName = { collection: "Collection from Edmonton N9", delivery: "Hand delivery to " + val("postcode"), post: "Royal Mail Tracked 24" }[s.method];
+    var total = money(form._total) + (form._tbc.length ? " plus " + form._tbc.join(" and ") + " to confirm" : "");
+    var groups = [
+      { title: "Photo biscuits", rows: [["Shape", s.shape], ["Quantity", (s.q || "") + " biscuits (6cm)"], ["Fondant base", "White"],
+        ["Hand-piped outline", s.piping ? "Yes, " + val("pipingColour") : "No"], ["Pearls", s.pearls ? val("pearlColour") : "No"],
+        ["Wrapping", form._lines.filter(function (l) { return l[1] === "Included"; })[0][0]], ["Photo notes", val("photoNotes") || "None"]] },
+      { title: "Getting the order", rows: [["Method", methodName], ["Date", nice(val("date"))]].concat(s.method === "post" ? [["Postal address", val("address")]] : []) },
+      { title: "Price", rows: form._lines.map(function (l) { return [l[0], l[1]]; }).concat([["Total", total]]) },
+      { title: "Customer", rows: [["Name", val("name")], ["Email", val("email")], ["Phone", val("phone")], ["Occasion", val("occasion") || "Not given"], ["Allergies or notes", val("notes") || "None"]] }
+    ];
+    var raw = {}; [].forEach.call(form.elements, function (el) { if (!el.name || el.type === "file" || el.name === "website") return; if (el.type === "radio") { if (el.checked) raw[el.name] = el.value; } else raw[el.name] = el.type === "checkbox" ? el.checked : el.value.trim(); });
+    raw.product = "image"; raw.priceTotal = form._total; raw.priceToConfirm = form._tbc;
+    var record = { id: id, source: "website", status: "new", name: val("name"), email: val("email"), phone: val("phone"),
+      product: "Edible image (photo) biscuits", event: val("occasion"), date_needed: val("date") || null,
+      budget: total, answers: groups, files: uploaded, raw: raw };
+    var saved = false, emailed = false;
+    try { var r1 = await fetch(CFG.supabase + "/rest/v1/enquiries", { method: "POST", headers: { apikey: CFG.key, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify(record) }); saved = r1.ok; } catch (e) {}
+    if (!saved) try {
+      var mail = { _subject: "New photo biscuit order request from " + record.name, _replyto: record.email, _template: "table", _captcha: "false" };
+      groups.forEach(function (g) { g.rows.forEach(function (r) { mail[g.title + " · " + r[0]] = r[1]; }); });
+      mail["Photos"] = "Not saved (connection problem). Ask the customer to send their photos on Instagram or by email.";
+      var r2 = await fetch(CFG.email, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(mail) }); emailed = r2.ok;
+    } catch (e) {}
+    if (!saved && !emailed) {
+      alertMsg("Sorry, your order request couldn't be sent just now. Please try again in a moment, or message me on Instagram @tinasbespoketreats. Your choices are saved on this device.");
+      btn.disabled = false; btn.textContent = "Send my order request"; return;
+    }
+    if (failed || !saved) { $("pbPhotoWarn").textContent = "Some of your photos couldn't upload. Please send them to me on Instagram (@tinasbespoketreats) and mention your name."; $("pbPhotoWarn").hidden = false; }
+    try { localStorage.removeItem(DRAFT); } catch (e) {}
+    document.querySelector(".pb-builder").hidden = true; $("pbBar").hidden = true;
+    $("pbDone").hidden = false; $("pbDone").focus(); $("pbDone").scrollIntoView({ block: "center" });
+    if (window.gtag) gtag("event", "generate_lead", { item_category: "Photo biscuits", value: form._total, currency: "GBP" });
+  });
+})();
