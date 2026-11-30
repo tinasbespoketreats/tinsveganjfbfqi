@@ -12,7 +12,7 @@
     maxFiles: 20, maxMB: 15
   };
   // Box prices before add-ons
-  var BASE = { 6: 22, 12: 43, 18: 64, 24: 86, 30: 106, 36: 127, 42: 129, 48: 145 };
+  var BASE = { 6: 25, 12: 49, 18: 64, 24: 86, 30: 106, 36: 127, 42: 129, 48: 145 };
   var PIPING = 0.30, PEARLS = 0.10;
   function packaging(q) { return q <= 18 ? 0 : q <= 30 ? 3.5 : q < 50 ? 4 : 6.5; }
   function postage(q) { return q <= 24 ? 9 : q <= 42 ? 15 : null; }
