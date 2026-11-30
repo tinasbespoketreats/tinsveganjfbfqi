@@ -102,7 +102,7 @@
     }
     var n = s.q || 0;
     if (s.piping) { var pr = piping(n); lines.push(["Piped outline" + (val("pipingColour") ? " (" + val("pipingColour") + ")" : "") + ", " + Math.round(pr * 100) + "p × " + n, money(pr * n)]); total += pr * n; }
-    if (s.pearls) lines.push([val("pearlColour") + " pearls", "Free"]);
+    if (s.pearls) lines.push([val("pearlColour") + " edible pearls", "Free"]);
     var wrapName = { box: "White box, no wrapping", sealed: "Individually heat-sealed", bow: "Individually wrapped with " + (s.customBow ? (val("bowCustom") || "custom") : s.bow.toLowerCase()) + " bow" }[s.wrap];
     lines.push([wrapName, "Included"]);
     if (n) { var p = packaging(n); lines.push(["Packaging", p ? money(p) : "Free"]); total += p; }
