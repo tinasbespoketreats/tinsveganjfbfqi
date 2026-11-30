@@ -232,3 +232,6 @@ h1 em,h2 em{font-style:normal;color:var(--lilac-text)}
 @media (max-width:640px){.gift-photos{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.gift-photos figure:first-child{grid-column:1/-1}.gift-photos figure:first-child img{aspect-ratio:4/3}.gift-points{grid-template-columns:1fr}}
 .hy-photos{grid-template-columns:repeat(3,minmax(0,1fr));max-width:1000px}
 @media (max-width:640px){.hy-photos{grid-template-columns:1fr 1fr}.hy-photos figure:first-child{grid-column:1/-1}}
+
+/* Homepage main heading all in lilac */
+.hero-copy h1,.hero-copy h1 em{color:var(--lilac-text)}
