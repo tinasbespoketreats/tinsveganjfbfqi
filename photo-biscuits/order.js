@@ -12,7 +12,7 @@
     maxFiles: 10, maxMB: 15
   };
   // Box prices before add-ons
-  var BASE = { 6: 25, 12: 43, 18: 63, 24: 86, 30: 106, 36: 127, 42: 129, 48: 145 };
+  var BASE = { 6: 25, 12: 43, 18: 63, 24: 86, 30: 106, 36: 127, 42: 129, 48: 145, 54: 152, 60: 168 };
     function piping(q) { return 0.20; }  // icing outline price per biscuit
   function packaging(q) { return q <= 18 ? 0 : q <= 30 ? 3.5 : q < 50 ? 4 : 6.5; }
   function postage(q) { return q <= 24 ? 9 : q <= 42 ? 15 : null; }
@@ -150,7 +150,7 @@
   // Checks before sending
   function check() {
     var s = state(), need = [];
-    if (s.more && (!s.q || s.q < 54 || s.q % 6)) need.push(["qtyMore", "the number of biscuits (54 or more, in 6s)"]);
+    if (s.more && (!s.q || s.q < 66 || s.q % 6)) need.push(["qtyMore", "the number of biscuits (66 or more, in 6s)"]);
     if (s.piping && !val("pipingColour")) need.push(["pipingColour", "your outline colour"]);
     if (s.customBow && !val("bowCustom")) need.push(["bowCustom", "your bow colour"]);
     if (s.method === "delivery" && !val("postcode")) need.push(["postcode", "your delivery postcode"]);
