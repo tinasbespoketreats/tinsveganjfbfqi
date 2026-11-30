@@ -46,6 +46,64 @@
     return iso(d);
   }
 
+
+  // ---- Hand delivery price (same rules as the order book) ----
+  // £14 an hour for the drive there, plus 55p a mile there and back, to the nearest £1, £6 minimum,
+  // plus the £18 London Congestion Charge for morning deliveries inside the zone.
+  // Drive time: 12mph within 12 miles of central London (+15 mins in the centre); outside, first 5 miles at 12mph then 35mph.
+  var CAR = { home: "N9 7LJ", roadFactor: 1.3, minCharge: 6, perMile: 0.55, perHour: 14, congestion: 18,
+    londonMiles: 12, londonMph: 12, centralMiles: 2.5, centralExtraMins: 15, slowMiles: 5, openMph: 35, maxMiles: 45 };
+  var CCZ = [[51.5205,-0.1640],[51.5225,-0.1570],[51.5238,-0.1440],[51.5275,-0.1320],[51.5305,-0.1230],[51.5320,-0.1058],[51.5257,-0.0877],[51.5235,-0.0775],[51.5150,-0.0720],[51.5100,-0.0715],[51.5010,-0.0750],[51.4935,-0.0800],[51.4950,-0.1005],[51.4870,-0.1180],[51.4880,-0.1275],[51.4960,-0.1440],[51.5027,-0.1527],[51.5130,-0.1585]];
+  function oneWayMiles(a, b, factor) {
+    var R = 3958.8, rad = function (d) { return d * Math.PI / 180; }, dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+    var h = Math.pow(Math.sin(dLat / 2), 2) + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.pow(Math.sin(dLon / 2), 2);
+    return 2 * R * Math.asin(Math.sqrt(h)) * factor;
+  }
+  function inZone(p) {
+    var inside = false;
+    for (var i = 0, k = CCZ.length - 1; i < CCZ.length; k = i++) {
+      var yi = CCZ[i][0], xi = CCZ[i][1], yj = CCZ[k][0], xj = CCZ[k][1];
+      if ((yi > p.lat) !== (yj > p.lat) && p.lon < (xj - xi) * (p.lat - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  function driveMins(home, dest) {
+    var c = CAR, one = oneWayMiles(home, dest, c.roadFactor), fromCentre = oneWayMiles({ lat: 51.5074, lon: -0.1278 }, dest, 1);
+    if (fromCentre > c.londonMiles) return Math.round(Math.min(one, c.slowMiles) / c.londonMph * 60 + Math.max(0, one - c.slowMiles) / c.openMph * 60);
+    return Math.round(one / c.londonMph * 60 + (inZone(dest) || fromCentre <= c.centralMiles ? c.centralExtraMins : 0));
+  }
+  var homeAt = null, deliv = { pc: "", state: "", dest: null }, delivTimer;
+  async function lookup(pc) {
+    var r = await fetch("https://api.postcodes.io/postcodes/" + encodeURIComponent(pc.replace(/\s+/g, "")));
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error("lookup");
+    var d = (await r.json()).result; return { lat: d.latitude, lon: d.longitude, postcode: d.postcode };
+  }
+  function delivFee(morning) {
+    if (!deliv.dest || !homeAt) return null;
+    var one = oneWayMiles(homeAt, deliv.dest, CAR.roadFactor), miles = Math.round(one * 2 * 10) / 10, mins = driveMins(homeAt, deliv.dest);
+    var cc = morning && inZone(deliv.dest);
+    var fee = Math.max(CAR.minCharge, Math.round(miles * CAR.perMile + mins / 60 * CAR.perHour)) + (cc ? CAR.congestion : 0);
+    return { fee: fee, miles: miles, oneWay: one, cc: cc, far: one > CAR.maxMiles };
+  }
+  function checkPostcode() {
+    var pc = val("postcode").toUpperCase();
+    if (pc === deliv.pc) return;
+    deliv.pc = pc; deliv.dest = null; deliv.state = "";
+    clearTimeout(delivTimer);
+    if (pc.replace(/\s/g, "").length < 5) { update(); return; }
+    deliv.state = "checking"; update();
+    delivTimer = setTimeout(async function () {
+      try {
+        homeAt = homeAt || await lookup(CAR.home);
+        var d = await lookup(pc);
+        if (val("postcode").toUpperCase() !== pc) return;
+        deliv.dest = d; deliv.state = d ? "ok" : "notfound";
+      } catch (e) { deliv.state = "error"; }
+      update();
+    }, 500);
+  }
+
   function qty() {
     var q = val("qty");
     if (q === "more") { var m = parseInt(val("qtyMore"), 10); return isNaN(m) ? null : m; }
@@ -80,7 +138,8 @@
     // White box only can't be posted (handled above) and is for collection/delivery
     $("postcodeWrap").hidden = s.method !== "delivery";
     $("slotWrap").hidden = s.method !== "delivery";
-    $("addressWrap").hidden = s.method !== "post";
+    $("addressWrap").hidden = s.method === "collection";
+    $("addressLabel").textContent = s.method === "delivery" ? "Delivery address" : "Postal address";
     $("dateLabel").textContent = s.method === "post" ? "Date you need them by" : s.method === "delivery" ? "Delivery date" : "Preferred collection date";
 
     // Dates
@@ -108,7 +167,20 @@
     lines.push([wrapName, "Included"]);
     if (n) { var p = s.method === "post" ? packaging(n) : 0; lines.push([s.method === "post" ? "Postal packaging" : "Packaging", p ? money(p) : "Free"]); total += p; }
     if (s.method === "collection") lines.push(["Collection, Edmonton N9 (I'll arrange a time)", "Free"]);
-    if (s.method === "delivery") { lines.push(["Hand delivery, " + val("slot"), "From £6"]); tbc.push("hand delivery"); }
+    var dq = $("delivQuote"); dq.hidden = s.method !== "delivery";
+    if (s.method === "delivery") {
+      var df = delivFee(val("slot") === "10am to 1.30pm");
+      form._deliv = null;
+      if (df && !df.far) {
+        lines.push(["Hand delivery to " + deliv.dest.postcode + ", " + val("slot"), money(df.fee)]); total += df.fee; form._deliv = df;
+        dq.textContent = "Hand delivery to " + deliv.dest.postcode + ": " + money(df.fee) + " (about " + Math.round(df.miles) + " miles there and back" + (df.cc ? ", including the £18 London Congestion Charge" : "") + ").";
+      } else {
+        lines.push(["Hand delivery, " + val("slot"), "From £6"]); tbc.push("hand delivery");
+        dq.textContent = df && df.far ? "That's a little further than I usually deliver, so I'll confirm the delivery price with you." :
+          deliv.state === "checking" ? "Working out your delivery price…" : deliv.state === "notfound" ? "I couldn't find that postcode. Please check it." :
+          deliv.state === "error" ? "I couldn't work out the price just now, so I'll confirm it with you." : "Enter your postcode to see your delivery price.";
+      }
+    }
     if (s.method === "post") { var pc = postage(n); lines.push(["Royal Mail Tracked 24", money(pc)]); total += pc; }
     $("sumLines").innerHTML = lines.map(function (l) { return "<dt>" + esc(l[0]) + "</dt><dd>" + esc(l[1]) + "</dd>"; }).join("");
     var t = money(total) + (tbc.length ? " +" : "");
@@ -143,10 +215,11 @@
     if (d) [].forEach.call(form.elements, function (el) { if (!el.name || !(el.name in d) || el.type === "file") return; if (el.type === "radio") el.checked = el.value === d[el.name]; else if (el.type === "checkbox") el.checked = d[el.name]; else el.value = d[el.name]; });
   } catch (e) {}
 
-  form.addEventListener("input", update);
+  form.addEventListener("input", function (e) { if (e.target.name === "postcode") checkPostcode(); update(); });
   form.addEventListener("change", update);
   form.addEventListener("submit", function (e) { e.preventDefault(); });
   update();
+  if (val("postcode")) checkPostcode();
 
   // Checks before sending
   function check() {
@@ -155,6 +228,7 @@
     if (s.piping && !val("pipingColour")) need.push(["pipingColour", "your outline colour"]);
     if (s.customBow && !val("bowCustom")) need.push(["bowCustom", "your bow colour"]);
     if (s.method === "delivery" && !val("postcode")) need.push(["postcode", "your delivery postcode"]);
+    if (s.method === "delivery" && !val("address")) need.push(["address", "your delivery address"]);
     if (s.method === "post" && !val("address")) need.push(["address", "your postal address"]);
     if (!val("date")) need.push(["date", "your date"]);
     else if (val("date") < $("date").min) need.push(["date", "a date on or after " + nice($("date").min)]);
@@ -208,7 +282,7 @@
       { title: "Photo biscuits", rows: [["Shape", s.shape], ["Quantity", (s.q || "") + " biscuits (6cm)"], ["Fondant base", "White"],
         ["Hand-piped outline", s.piping ? "Yes, " + val("pipingColour") : "No"], ["Pearls", s.pearls ? val("pearlColour") : "No"],
         ["Wrapping", form._lines.filter(function (l) { return l[1] === "Included"; })[0][0]], ["Photo notes", val("photoNotes") || "None"]] },
-      { title: "Getting the order", rows: [["Method", methodName], ["Date", nice(val("date"))]].concat(s.method === "post" ? [["Postal address", val("address")]] : []) },
+      { title: "Getting the order", rows: [["Method", methodName], ["Date", nice(val("date"))]].concat(s.method !== "collection" ? [[s.method === "post" ? "Postal address" : "Delivery address", val("address")]] : []).concat(form._deliv ? [["Delivery estimate", "About " + Math.round(form._deliv.miles) + " miles there and back" + (form._deliv.cc ? ", includes Congestion Charge" : "")]] : []) },
       { title: "Price", rows: form._lines.map(function (l) { return [l[0], l[1]]; }).concat([["Total", total]]) },
       { title: "Customer", rows: [["Name", val("name")], ["Email", val("email")], ["Phone", val("phone")], ["Occasion", val("occasion") || "Not given"], ["Allergies or notes", val("notes") || "None"]] }
     ];

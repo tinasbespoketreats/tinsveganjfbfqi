@@ -107,7 +107,7 @@
     <fieldset class="pb-step"><legend><span>6</span> How to get your order</legend>
       <div class="pb-choices">
         <label class="pb-choice wide"><input type="radio" name="method" value="collection" checked><b>Collection from Edmonton, London N9</b><small>Free. I'll contact you to arrange a day and time to collect.</small></label>
-        <label class="pb-choice wide"><input type="radio" name="method" value="delivery"><b>Glamorous hand delivery to your door</b><small>Choose your day and time slot. Extra charge, priced by distance from £6. I'll confirm the cost with you.</small></label>
+        <label class="pb-choice wide"><input type="radio" name="method" value="delivery"><b>Glamorous hand delivery to your door</b><small>Choose your day and time slot. Priced by distance from £6: enter your postcode to see your price.</small></label>
         <label class="pb-choice wide" id="postChoice"><input type="radio" name="method" value="post"><b>Royal Mail Tracked 24 postage</b><small id="postSmall">£7 for 6 biscuits, £9 for 12 to 24, £12 for 30. Heat-sealed wrapping only.</small></label>
       </div>
       <div class="pb-field" id="slotWrap" hidden><span>Delivery time</span>
@@ -116,7 +116,8 @@
           <label><input type="radio" name="slot" value="7pm to 9.30pm"> 7pm to 9.30pm</label>
         </div></div>
       <label class="pb-field" id="postcodeWrap" hidden><span>Delivery postcode</span><input type="text" name="postcode" id="postcode" maxlength="10" autocomplete="postal-code" placeholder="e.g. N9 7LJ"></label>
-      <label class="pb-field" id="addressWrap" hidden><span>Postal address</span><textarea name="address" id="address" rows="3" autocomplete="street-address" placeholder="House number, street, town and postcode"></textarea></label>
+      <p class="pb-deliv" id="delivQuote" hidden aria-live="polite"></p>
+      <label class="pb-field" id="addressWrap" hidden><span id="addressLabel">Postal address</span><textarea name="address" id="address" rows="3" autocomplete="street-address" placeholder="House number, street, town and postcode"></textarea></label>
     </fieldset>
 
     <fieldset class="pb-step"><legend><span>7</span> Your photos</legend>
@@ -163,7 +164,7 @@
   <div class="pb-extras">
     <h3>Add-ons</h3><ul><li>Hand-piped royal icing outline in any colour: small extra charge, shown in your order total</li><li>Gold or white edible pearls: <b>free</b></li></ul>
     <h3>Packaging</h3><ul><li>Collection and hand delivery: <b>free</b></li><li>Posted orders of 6 to 18 biscuits: <b>free</b></li><li>Posted orders of 24 to 30 biscuits: <b>£3.50</b></li></ul>
-    <h3>How to get your order</h3><ul><li>Collection from Edmonton N9: <b>free</b>. I'll contact you to arrange a day and time.</li><li>Glamorous hand delivery: <b>from £6</b>, priced by distance. Choose 10am to 1.30pm or 7pm to 9.30pm.</li><li>Royal Mail Tracked 24, heat-sealed only: <b>£7</b> for 6 biscuits, <b>£9</b> for 12 to 24, <b>£12</b> for 30</li><li>36 biscuits or more: collection or hand delivery only</li></ul>
+    <h3>How to get your order</h3><ul><li>Collection from Edmonton N9: <b>free</b>. I'll contact you to arrange a day and time.</li><li>Glamorous hand delivery: <b>from £6</b>, priced by distance from Edmonton N9 and shown as soon as you enter your postcode. Choose 10am to 1.30pm or 7pm to 9.30pm. The London Congestion Charge is added for morning deliveries in the zone.</li><li>Royal Mail Tracked 24, heat-sealed only: <b>£7</b> for 6 biscuits, <b>£9</b> for 12 to 24, <b>£12</b> for 30</li><li>36 biscuits or more: collection or hand delivery only</li></ul>
     <h3>Bow colours</h3><p>White, pink, black, beige or sage green. Any other colour is a custom order and needs at least 2 weeks.</p>
   </div>
 </div></section>
@@ -193,6 +194,6 @@
   <div><h4>Get in touch</h4><ul><li><a href="/about/">About Tina</a></li><li><a href="/contact/">Contact</a></li><li><a href="https://www.instagram.com/tinasbespoketreats/" rel="noopener">Instagram @tinasbespoketreats</a></li><li><a href="tel:+447960310180">07960 310180</a></li><li><a href="mailto:tinasbespoketreats@gmail.com">tinasbespoketreats@gmail.com</a></li></ul></div>
 </div><div class="wrap foot-base"><span>© 2026 Tina’s Bespoke Treats · Handmade in <a href="https://maps.google.com/?cid=8067099576852382773" target="_blank" rel="noopener">Edmonton, London N9</a></span><span>Bespoke biscuits · Logo biscuits · Photo biscuits · Biscuit decorating kits</span></div></footer>
 <script src="/site.js?v=1" defer></script>
-<script src="/photo-biscuits/order.js?v=16" defer></script>
+<script src="/photo-biscuits/order.js?v=17" defer></script>
 </body>
 </html>

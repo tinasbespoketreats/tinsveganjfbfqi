@@ -349,3 +349,4 @@ h1 em,h2 em{font-style:normal;color:var(--lilac-text)}
 .t-link{color:inherit;text-decoration:underline;text-decoration-color:var(--lilac);text-underline-offset:3px}
 .t-link:hover{color:var(--purple)}
 .foot-base a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.pb-deliv{margin:0;background:var(--lilac-soft);border-radius:10px;padding:10px 14px;font-weight:700;color:var(--purple);font-size:15px}
