@@ -294,7 +294,7 @@
     var saved = false, emailed = false;
     try { var r1 = await fetch(CFG.supabase + "/rest/v1/enquiries", { method: "POST", headers: { apikey: CFG.key, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify(record) }); saved = r1.ok; } catch (e) {}
     if (!saved) try {
-      var mail = { _subject: "New photo biscuit order request from " + record.name, _replyto: record.email, _template: "table", _captcha: "false" };
+      var mail = { _subject: "Bespoke Order Enquiry 🍪 - " + record.name + " (photo biscuits)", _replyto: record.email, _template: "table", _captcha: "false" };
       groups.forEach(function (g) { g.rows.forEach(function (r) { mail[g.title + " · " + r[0]] = r[1]; }); });
       mail["Photos"] = "Not saved (connection problem). Ask the customer to send their photos on Instagram or by email.";
       var r2 = await fetch(CFG.email, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(mail) }); emailed = r2.ok;
