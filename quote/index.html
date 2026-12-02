@@ -672,7 +672,7 @@
       savedDb = r1.ok;
     } catch (e) {}
 
-    var mail = { _subject: "New quote request: " + record.product + " for " + record.name + (record.date_needed ? " (needed " + flat["Your order · Date needed"] + ")" : ""), _replyto: record.email, _template: "table", _captcha: "false" };
+    var mail = { _subject: "Bespoke Order Enquiry 🍪 - " + record.name, _replyto: record.email, _template: "table", _captcha: "false" };
     Object.keys(flat).forEach(function (k) { mail[k] = flat[k]; });
     mail["Photos and files"] = all.length ? (uploaded.length + " of " + all.length + " uploaded" + (failed ? ". " + failed + " could not be saved, so ask the customer to send them on Instagram or by email." : "")) : "None";
     mail["Open in your order book"] = savedDb ? CFG.orderBook + id : "Not saved (connection problem). This email is the only copy.";
