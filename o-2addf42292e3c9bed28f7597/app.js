@@ -247,6 +247,7 @@ function viewEnquiry() {
     <textarea id="eMsg" rows="11" aria-label="Message to the customer">${esc(draft.msg ?? enqMessage(e))}</textarea>
     <span class="hint" id="eDrafted">${draft.msg != null ? 'Your message is saved on this device.' : ''}</span>
     ${e.email ? `<div class="stack" style="gap:6px"><h3>Pictures sent with this email</h3>
+      ${S.payImage ? `<label class="row" style="align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="mailPay"> Include my payment details picture</label>` : ''}
       <div class="thumbs" id="mailPics"></div>
       <p class="hint" id="mailPicHint"></p>
       <div class="row"><label class="btn" for="mailPick" tabindex="0" id="mailAdd">Add pictures</label><input type="file" id="mailPick" accept="image/*" multiple hidden></div></div>
@@ -254,9 +255,9 @@ function viewEnquiry() {
     <div class="row">${waNumber(e.phone) ? '<button id="eWa">Send on WhatsApp</button>' : ''}<button id="eCopy">Copy for Instagram</button></div>
     <div class="paybox"><h3>Payment details picture</h3>
       ${S.payImage ? `<div class="row" style="align-items:center"><div class="thumb" style="width:88px"><img id="payImg" alt="Your payment details"></div>
-        <div class="stack" style="gap:6px;flex:1"><span class="hint">Attached to every quote email by itself.</span>
+        <div class="stack" style="gap:6px;flex:1"><span class="hint">Not sent by itself. Tick "Include my payment details picture" above when you want to send it.</span>
         <div class="row"><label class="link small" for="payPick" tabindex="0">Change picture</label></div></div></div>`
-      : `<p class="hint">Add the picture with your bank details once, and it's attached to every quote email by itself.</p><label class="btn" for="payPick" tabindex="0">Add payment details picture</label>`}
+      : `<p class="hint">Add the picture with your bank details once. You choose when to send it with an email.</p><label class="btn" for="payPick" tabindex="0">Add payment details picture</label>`}
       <input type="file" id="payPick" accept="image/*" hidden>
     </div>
   </section>
@@ -352,14 +353,19 @@ function viewEnquiry() {
   const drawPics = () => {
     if (!picGrid || !picGrid.isConnected) return;
     picGrid.replaceChildren();
-    if (S.payImage) { const w = document.createElement('div'); w.className = 'thumb'; const i = new Image(); i.alt = 'Payment details'; i.id = 'mailPayImg'; if (payBlob) i.src = URL.createObjectURL(payBlob); w.append(i); picGrid.append(w); }
+    const withPay = !!(S.payImage && app.querySelector('#mailPay')?.checked);
+    if (withPay) { const w = document.createElement('div'); w.className = 'thumb'; const i = new Image(); i.alt = 'Payment details'; i.id = 'mailPayImg'; if (payBlob) i.src = URL.createObjectURL(payBlob); w.append(i); picGrid.append(w); }
     extra.forEach(it => { const w = document.createElement('div'); w.className = 'thumb'; const i = new Image(); i.alt = 'Picture to send'; i.src = it.url; const x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Remove picture');
       x.onclick = () => { URL.revokeObjectURL(it.url); extra.splice(extra.indexOf(it), 1); drawPics(); }; w.append(i, x); picGrid.append(w); });
-    const n = (S.payImage ? 1 : 0) + extra.length;
-    app.querySelector('#mailPicHint').textContent = n ? (S.payImage ? 'Your payment details picture is attached by itself.' : '') + (extra.length ? ' ' + extra.length + ' more picture' + (extra.length > 1 ? 's' : '') + ' added.' : '') : 'No pictures. Add your payment details picture below so it goes with every quote.';
+    const n = (withPay ? 1 : 0) + extra.length;
+    app.querySelector('#mailPicHint').textContent = n ? (withPay ? 'Your payment details picture will be sent.' : '') + (extra.length ? ' ' + extra.length + ' picture' + (extra.length > 1 ? 's' : '') + ' added.' : '') : 'No pictures will be sent.';
     app.querySelector('#mailAdd').hidden = extra.length >= 5;
   };
   drawPics();
+  app.querySelector('#mailPay')?.addEventListener('change', async ev => {
+    if (ev.target.checked && !payBlob) { try { const m = await TB.signedFrom(ENQ_BUCKET, [S.payImage]); payBlob = await (await fetch(m[S.payImage])).blob(); } catch (x) {} }
+    drawPics();
+  });
   app.querySelector('#mailPick')?.addEventListener('change', async ev => {
     const fl = [...ev.target.files].slice(0, 5 - extra.length); ev.target.value = '';
     reading++; const sb = app.querySelector('#eSend'); if (sb) sb.disabled = true; app.querySelector('#mailPicHint').textContent = 'Adding pictures…';
@@ -375,9 +381,10 @@ function viewEnquiry() {
     if (!msg().trim()) return fail('Write a message first.');
     btn.disabled = true; btn.textContent = 'Sending…';
     try {
-      if (S.payImage && !payBlob) { const m = await TB.signedFrom(ENQ_BUCKET, [S.payImage]); payBlob = await (await fetch(m[S.payImage])).blob(); }
+      const withPay = !!(S.payImage && app.querySelector('#mailPay')?.checked);
+      if (withPay && !payBlob) { const m = await TB.signedFrom(ENQ_BUCKET, [S.payImage]); payBlob = await (await fetch(m[S.payImage])).blob(); }
       const attachments = [];
-      if (payBlob) attachments.push({name: "Tina's Bespoke Treats payment details.jpg", type: 'image/jpeg', data: await b64(payBlob)});
+      if (withPay && payBlob) attachments.push({name: "Tina's Bespoke Treats payment details.jpg", type: 'image/jpeg', data: await b64(payBlob)});
       for (let i = 0; i < extra.length; i++) attachments.push({name: 'Picture ' + (i + 1) + '.jpg', type: 'image/jpeg', data: await b64(extra[i].blob)});
       var d = await calPost(S.cal, {action: 'mail', to: e.email, subject: app.querySelector('#eSubj').value.trim() || "Your quote from Tina's Bespoke Treats", body: msg(), attachments});
       if (!d.sent) { putDraft(MAIL_OK, null); return fail('Your Google connection needs a quick update before it can send emails. Press Calendar and email at the bottom of the page and follow the steps there.'); }
@@ -918,7 +925,7 @@ function viewCalendar() {
   const q = id => app.querySelector('#' + id);
   const mailCheck = async () => { const st = q('mailState'); if (!st) return; st.textContent = 'Checking…';
     try { const d = await calPost(S.cal, {action: 'ping'}); const ok = !!(d.mail && d.thread && d.emoji && d.inline && d.pics && d.fresh); q('mailSteps').hidden = ok;
-      st.innerHTML = ok ? '<b>Ready.</b> Quote emails are sent from your Gmail, from <b>Tina\'s Bespoke Treats</b>, with your payment details picture attached. Replies follow on in the same email chain as the customer\'s request.' : '<b>One update needed.</b> Follow these steps once.'; }
+      st.innerHTML = ok ? '<b>Ready.</b> Quote emails are sent from your Gmail, from <b>Tina\'s Bespoke Treats</b>. Your payment details picture is only sent when you tick it. Replies follow on in the same email chain as the customer\'s request.' : '<b>One update needed.</b> Follow these steps once.'; }
     catch (x) { st.textContent = "Google didn't answer. Check your connection and press Check again."; } };
   q('mailCheck')?.addEventListener('click', mailCheck); mailCheck();
   q('calCopy').onclick = async () => { try { await navigator.clipboard.writeText(code); toast('Code copied'); } catch (e) { q('calCode').select(); toast('Press and hold to copy'); } };
