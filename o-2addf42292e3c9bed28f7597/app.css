@@ -187,3 +187,8 @@ tfoot td{font-weight:800;border-top:2px solid var(--line);border-bottom:0}
 .mpic:has(img){padding:0}
 .wrapbox{display:grid;gap:10px}
 .wrapbox[hidden]{display:none}
+.progress{display:grid;gap:10px}
+.bigtick{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:12px;cursor:pointer}
+.bigtick input{width:22px;height:22px;margin-top:2px;flex:none}
+.bigtick>span{display:grid;gap:2px}
+.bigtick:has(input:checked){background:var(--accent-soft)}

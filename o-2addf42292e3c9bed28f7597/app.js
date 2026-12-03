@@ -74,7 +74,7 @@ function viewHome() {
     <div class="stat"><b class="${m.profit < 0 ? 'neg' : ''}">${gbp(m.profit)}</b><span>Profit for ${fmt(t, {month: 'long'})} so far</span></div>
   </div>
   ${overdue.length ? `<section class="stack"><h2>Payments overdue</h2><div>${overdue.map(j => `<div class="row">${job(j).replace('class="job"', 'class="job" style="width:auto"').replace('pill pay', 'pill over')}<span class="small muted">was due ${fmt(j.date)}</span></div>`).join('')}</div></section>` : ''}
-  ${missed.length ? `<div class="notice warn"><span>${missed.length} past job${missed.length > 1 ? 's are' : ' is'} on orders not marked Completed. Open them in Orders to update the status.</span></div>` : ''}
+  ${missed.length ? `<div class="notice warn"><span>${missed.length} past job${missed.length > 1 ? 's are' : ' is'} still to tick off. Open the order and tick Order made, or Collected, Delivered or Posted.</span></div>` : ''}
   ${noMake.length ? `<div class="notice warn"><span>${noMake.length} order${noMake.length > 1 ? 's have' : ' has'} no make date, so ${noMake.length > 1 ? 'they' : 'it'} won't appear as a baking day: ${noMake.slice(0, 3).map(o => esc(o.customerName)).join(', ')}.</span></div>` : ''}
   <section><div class="row between" style="margin-bottom:8px"><h2>Coming up</h2><span class="small muted">Next 45 days</span></div>
   ${soon.length ? Object.entries(days).map(([d, js]) => `<div class="day">${dateTab(d, d === t ? 'today' : '')}<div>${js.map(job).join('')}</div></div>`).join('') : `<div class="empty">Nothing in the next 45 days. Add an order and its make day, hand-over and payment date will show here.<br><br><a class="btn" href="#new-order">Add an order</a></div>`}
@@ -100,6 +100,10 @@ function viewOrder() {
   const item = (k, v) => v ? `<div><h3>${k}</h3>${esc(v)}</div>` : '';
   app.innerHTML = `<div class="row between"><div><h2>${esc(o.customerName)}</h2><span class="muted">${esc(what(o))} for ${fmt(o.eventDate) || 'date not set'}</span></div>
   <div class="row"><label class="lab" for="st">Status</label><select id="st" style="width:auto">${STATUSES.map(x => `<option ${x === o.status ? 'selected' : ''}>${x}</option>`).join('')}</select></div></div>
+  ${o.status !== 'Cancelled' ? `<section class="card progress"><h3>Progress</h3>
+    <label class="tick bigtick"><input type="checkbox" id="pMade" ${o.made ? 'checked' : ''}><span><b>Order made</b><span class="hint">Takes the make day off your to-do list. The ${h.label === 'Post' ? 'post day' : h.label === 'Deliver' ? 'delivery' : 'collection'} stays on until you tick it below.</span></span></label>
+    <label class="tick bigtick"><input type="checkbox" id="pDone" ${o.handedOver || o.status === 'Completed' ? 'checked' : ''}><span><b>${h.label === 'Post' ? 'Posted' : h.label === 'Deliver' ? 'Delivered' : 'Collected'}</b><span class="hint">Ticking this marks the whole order as Completed.</span></span></label>
+  </section>` : ''}
   ${o.example ? '<div class="notice"><span>This is an example order.</span></div>' : ''}
   ${o.orderType === 'sample' ? `<div class="notice"><span><b>Sample box.</b> If they book a full order, take ${gbp(PRICING.sample.price)} off it.</span></div>` : ''}
   ${o.allergies ? `<div class="notice bad"><span class="allergy">Allergies: ${esc(o.allergies)}</span></div>` : ''}
@@ -121,7 +125,12 @@ function viewOrder() {
   if (box) { const shown = o.images.map(() => { const w = document.createElement('div'); w.className = 'thumb'; const i = new Image(); i.alt = 'Order image'; i.onclick = () => i.src && lightbox(i.src); w.append(i); box.append(w); return i; });
     signedUrls(o.images).then(m => o.images.forEach((p, n) => { if (m[p]) shown[n].src = m[p]; })).catch(() => toast("Images couldn't load. Check your connection.")); }
   const upd = async (patch, msg) => { try { await S.db.doc('orders/' + o.id).update({...patch, updatedAt: new Date().toISOString()}); toast(msg); calSync([S.orders.find(x => x.id === o.id)]); } catch (e) { toast("That didn't save. Check your connection and try again."); } };
-  app.querySelector('#st').onchange = e => upd({status: e.target.value}, 'Status changed to ' + e.target.value);
+  app.querySelector('#st').onchange = e => upd({status: e.target.value, ...(e.target.value === 'Completed' ? {made: true, handedOver: true} : ['Confirmed', 'In progress'].includes(e.target.value) ? {handedOver: false} : {})}, 'Status changed to ' + e.target.value);
+  const hLabel = h.label === 'Post' ? 'posted' : h.label === 'Deliver' ? 'delivered' : 'collected';
+  app.querySelector('#pMade')?.addEventListener('change', async ev => { const on = ev.target.checked;
+    await upd({made: on, ...(on && ['Confirmed', 'In progress'].includes(o.status) ? {status: 'Ready'} : !on && o.status === 'Ready' ? {status: 'In progress'} : {})}, on ? 'Marked as made. The ' + (h.label === 'Post' ? 'post day' : h.label === 'Deliver' ? 'delivery' : 'collection') + ' is still on your list.' : 'Marked as not made yet'); viewOrder(); });
+  app.querySelector('#pDone')?.addEventListener('change', async ev => { const on = ev.target.checked;
+    await upd(on ? {made: true, handedOver: true, status: 'Completed'} : {handedOver: false, status: o.made ? 'Ready' : 'In progress'}, on ? 'Marked as ' + hLabel + '. Order completed.' : 'Marked as not ' + hLabel + ' yet'); viewOrder(); });
   app.querySelector('#paid')?.addEventListener('click', () => upd({balancePaid: true, balancePaidDate: today()}, 'Balance marked as paid'));
   app.querySelector('#unpaid')?.addEventListener('click', () => upd({balancePaid: false, balancePaidDate: ''}, 'Balance marked as unpaid'));
   app.querySelector('#edit').onclick = () => { location.hash = '#edit'; };

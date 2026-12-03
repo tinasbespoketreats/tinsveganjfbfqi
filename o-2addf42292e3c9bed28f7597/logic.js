@@ -25,9 +25,10 @@ function jobs(o) {
   const out = [], s = sums(o), h = handover(o);
   if (o.status === 'Cancelled') return out;
   if (o.status !== 'Completed') {
-    if (o.makeDate) out.push({date: o.makeDate, kind: 'make', label: 'Make', o});
-    if (oldPostDate(o)) out.push({date: o.postDate, kind: 'post', label: 'Post', o});
-    if (h.date) out.push({date: h.date, time: h.time, kind: h.label === 'Post' ? 'post' : 'hand', label: h.label, o});
+    // Ticking "made" takes the make day off the list; the collection, delivery or post day stays until it's ticked as done.
+    if (o.makeDate && !o.made) out.push({date: o.makeDate, kind: 'make', label: 'Make', o});
+    if (oldPostDate(o) && !o.handedOver) out.push({date: o.postDate, kind: 'post', label: 'Post', o});
+    if (h.date && !o.handedOver) out.push({date: h.date, time: h.time, kind: h.label === 'Post' ? 'post' : 'hand', label: h.label, o});
     if (o.eventDate && o.eventDate !== h.date) out.push({date: o.eventDate, kind: 'event', label: 'Event', o});
   }
   if (s.outstanding > 0 && dueDate(o)) out.push({date: dueDate(o), kind: 'pay', label: gbp(s.outstanding) + ' due', o});
