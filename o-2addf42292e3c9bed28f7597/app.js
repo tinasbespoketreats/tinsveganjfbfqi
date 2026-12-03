@@ -110,7 +110,7 @@ function viewOrder() {
   <section class="card detail">
     ${item('Email', o.email)}${item('Instagram', o.instagram)}${item('Phone', o.phone)}${item('Make on', fmt(o.makeDate))}${item('Post on', fmt(oldPostDate(o)))}${item(h.label === 'Post' ? 'Post on' : h.label === 'Deliver' ? 'Hand delivery' : h.label, [fmt(h.date), h.time].filter(Boolean).join(' at '))}
     ${item(o.fulfilment === 'post' ? 'Postal address' : 'Delivery address', sendsOut(o) && o.deliveryAddress)}${item('Delivery location', o.fulfilment === 'delivery' && o.deliveryLocation)}${o.trackingNumber ? `<div><h3>Tracking number</h3>${esc(o.trackingNumber)}<br><a class="small" href="https://www.royalmail.com/track-your-item#/tracking-results/${encodeURIComponent(o.trackingNumber.replace(/\s+/g, ''))}" target="_blank" rel="noopener">Track on Royal Mail</a></div>` : ''}
-    ${item('Dietary preference', o.dietary)}${item('Colour scheme', o.colourScheme)}${item('Packaging', [o.cellophane ? 'Wrapped in cellophane' : 'No cellophane', o.bow === 'with' ? 'with a ' + (o.bowColour || '') + ' bow' : o.bow === 'without' ? 'without a bow' : ''].filter(Boolean).join(', '))}
+    ${item('Dietary preference', o.dietary)}${item('Colour scheme', o.colourScheme)}${item('Packaging', o.windowBox ? 'No wrapping, just a windowed box' : [o.cellophane ? 'Wrapped in cellophane' : 'No cellophane', o.bow === 'with' ? 'with a ' + (o.bowColour || '') + ' bow' : o.bow === 'without' ? 'without a bow' : ''].filter(Boolean).join(', '))}
     ${item('Deposit paid on', s.deposit ? fmt(o.depositDate) : '')}${item('Paid in full on', o.balancePaid ? fmt(o.balancePaidDate) : '')}${item('Balance due on', s.outstanding ? fmt(dueDate(o)) : '')}
     <div class="full" style="grid-column:1/-1"><h3>Theme, design and ideas</h3>${esc(o.details) || '<span class="muted">Nothing added.</span>'}</div>
     ${(o.costs || []).length ? `<div style="grid-column:1/-1"><h3>Expenses on this order</h3>${o.costs.map(c => esc(c.item) + ': ' + gbp(P(c.amount))).join('\n')}</div>` : ''}
@@ -417,7 +417,7 @@ function viewEnquiry() {
       customerName: e.name || '', email: e.email || '', phone: e.phone || '', instagram: insta ? insta[1] : '', eventDate: e.date_needed || '',
       biscuits: true, biscuitQty: (q && q.qty) || enqQty(e), price: q ? ((P(q.price) - P(q.delivery)) / 100).toFixed(2) : '',
       details: [e.product, q && 'Quote: ' + q.includes, r.c_theme && 'Theme: ' + r.c_theme, r.x_theme && 'Theme: ' + r.x_theme, r.c_persText && 'Personalisation: ' + r.c_persText, r.b_details, r.l_shape && 'Shape: ' + r.l_shape + (r.l_custom ? ' (' + r.l_custom + ')' : ''), r.i_shape && 'Shape: ' + r.i_shape, r.i_pipe && 'Piping: ' + r.i_pipe, r.bpackText && 'Packaging: ' + r.bpackText, r.c_more || r.l_more || r.i_more || r.x_more, r.extra].filter(Boolean).join('\n'),
-      colourScheme: r.c_colours || r.x_pref || '', allergies: allergy, cellophane: r.wrap === 'yes', bow: r.wrap === 'yes' ? (r.bow === 'yes' ? 'with' : 'without') : '', bowColour: r.bowColour || '',
+      colourScheme: r.c_colours || r.x_pref || '', allergies: allergy, cellophane: r.wrap === 'yes', windowBox: r.wrap === 'no', bow: r.wrap === 'yes' ? (r.bow === 'yes' ? 'with' : 'without') : '', bowColour: r.bowColour || '',
       fulfilment: ful, deliveryFee, deliveryAddress: ful === 'post' || ful === 'delivery' ? enqAddress(r) : '',
       deliveryDate: ful === 'delivery' ? (r.deliverDate || '') : '', collectionDate: ful === 'collection' ? (r.collectDate || '') : ''};
     try { localStorage.setItem(DRAFT, JSON.stringify(d)); localStorage.setItem(FROM_ENQ, e.id); } catch (x) {}
@@ -634,9 +634,12 @@ function viewForm(o) {
       <p class="err" id="imgErr" hidden></p></div>
   </fieldset>
   <fieldset><legend>Packaging</legend>
+    <label class="tick"><input type="checkbox" id="windowBox" name="windowBox" ${o.windowBox ? 'checked' : ''}>No wrapping, just a windowed box</label>
+    <div id="wrapBox" class="full wrapbox">
     <label class="tick"><input type="checkbox" id="cellophane" name="cellophane" ${o.cellophane ? 'checked' : ''}>Wrapped in cellophane</label>
     <div class="f"><span class="lab">Bow</span><div class="choices"><label class="tick"><input type="radio" name="bow" id="bowWith" value="with" ${o.bow === 'with' ? 'checked' : ''}>With a bow</label><label class="tick"><input type="radio" name="bow" id="bowWithout" value="without" ${o.bow === 'without' ? 'checked' : ''}>Without a bow</label></div></div>
     <div id="bowBox" class="full">${field('bowColour', o.bowColour, 'Bow colour')}</div>
+    </div>
   </fieldset>
   <fieldset><legend>Delivery</legend>
     <div class="f full"><div class="choices"><label class="tick"><input type="radio" name="fulfilment" id="fDel" value="delivery" ${ful === 'delivery' ? 'checked' : ''}>Hand delivery</label><label class="tick"><input type="radio" name="fulfilment" id="fPost" value="post" ${ful === 'post' ? 'checked' : ''}>Postage</label><label class="tick"><input type="radio" name="fulfilment" id="fCol" value="collection" ${ful === 'collection' ? 'checked' : ''}>Collection</label></div></div>
@@ -676,7 +679,8 @@ function viewForm(o) {
     d.innerHTML = `<input type="text" id="ci${n}" aria-label="Expense" placeholder="e.g. Fondant, boxes" value="${esc(c.item)}"><div class="money"><input type="number" id="ca${n}" aria-label="Amount" step="0.01" min="0" inputmode="decimal" value="${esc(c.amount)}"></div><button type="button" aria-label="Remove expense">✕</button>`;
     d.querySelector('button').onclick = () => { d.remove(); sync(); }; linesEl.append(d); };
   (o.costs?.length ? o.costs : [{}]).forEach(addLine);
-  const read = () => { const d = Object.fromEntries(new FormData(f)); ['biscuits', 'cupcakes', 'cellophane'].forEach(k => d[k] = !!f[k].checked);
+  const read = () => { const d = Object.fromEntries(new FormData(f)); ['biscuits', 'cupcakes', 'cellophane', 'windowBox'].forEach(k => d[k] = !!f[k].checked);
+    if (d.windowBox) { d.cellophane = false; d.bow = ''; d.bowColour = ''; }
     d.costs = [...linesEl.children].map(l => ({item: l.querySelector('input[type=text]').value.trim(), amount: l.querySelector('input[type=number]').value})).filter(c => c.item || c.amount);
     const p = d.payment; d.balancePaid = p === 'paid'; d.balancePaidDate = p === 'paid' ? d.paidDate : '';
     if (p === 'none') { d.deposit = ''; d.depositDate = ''; }
@@ -690,6 +694,7 @@ function viewForm(o) {
     f.querySelector('#depBox').style.display = pm === 'deposit' ? 'grid' : 'none';
     f.querySelector('#paidBox').hidden = pm !== 'paid';
     f.querySelector('#dueHint').textContent = pm === 'paid' ? '' : d.eventDate ? 'The rest is due on the event date, ' + fmt(d.eventDate) + '.' : 'The rest is due on the event date.';
+    f.querySelector('#wrapBox').hidden = d.windowBox;
     f.querySelector('#bowBox').hidden = d.bow !== 'with';
     f.querySelector('#sendBox').style.display = sendsOut(d) ? 'grid' : 'none';
     f.querySelector('#handBox').style.display = d.fulfilment === 'delivery' ? 'contents' : 'none';
