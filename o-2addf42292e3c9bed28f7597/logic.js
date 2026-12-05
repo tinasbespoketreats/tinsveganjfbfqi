@@ -97,11 +97,11 @@ function calUrl(title, details, date, time) {
   return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(title) + '&dates=' + dates + '&ctz=Europe/London&details=' + encodeURIComponent(details);
 }
 /* ---------- Google Calendar: the entries each order puts in Tina's calendar ---------- */
-// Reminders pop up at 8am five days before and at 8am on the day (or when it starts, if earlier).
-const CAL = {remindAt: 8 * 60, daysBefore: 5, make: {time: '09:00', mins: 60}, post: {time: '10:00', mins: 30}, hand: {time: '10:00', mins: 60}};
+// One reminder pops up at 8am on the day (or when it starts, if earlier).
+const CAL = {remindAt: 8 * 60, make: {time: '09:00', mins: 60}, post: {time: '10:00', mins: 30}, hand: {time: '10:00', mins: 60}};
 function calReminders(time) {
   const [h, m] = time.split(':').map(Number), start = h * 60 + m;
-  return [CAL.daysBefore * 1440 + start - CAL.remindAt, Math.max(0, start - CAL.remindAt)];
+  return [Math.max(0, start - CAL.remindAt)];
 }
 function calEvents(o) {
   if (!o || o.example || o.status === 'Cancelled') return [];
