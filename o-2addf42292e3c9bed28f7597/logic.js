@@ -217,5 +217,15 @@ function quote(q, cfg = PRICING) {
   return {n, tier, lines: priced, boxes, drive: drive ? {miles, mins: driveMins, congestion: cc, petrol, mpg, perMile: fuelPence(1, petrol, mpg), fuel: Math.round(fuel)} : null, charge, deposit: Math.round(charge.total / 2), cost, sheets, profit, minutes, hours, perHour,
     verdict: !n ? 'empty' : n < cfg.minOrder ? 'min' : perHour >= cfg.hourly ? 'good' : 'low'};
 }
+// Hand delivery: £14 an hour for the drive there (plus any extra minutes for traffic), 55p a mile there and back,
+// to the nearest £1, £6 minimum, plus the Congestion Charge when ticked. Also what the petrol costs and what she keeps.
+function deliveryPrice(q, cfg = PRICING) {
+  const c = cfg.car, miles = Math.max(0, +q.miles || 0), extra = Math.max(0, Math.round(+q.extraMins || 0));
+  const base = +q.driveMins > 0 ? Math.round(+q.driveMins) : Math.round(miles / 2 / c.londonMph * 60), mins = base + extra;
+  const time = mins / 60 * c.perHour, mileage = miles * c.perMile, rounded = Math.round((time + mileage) / 100) * 100;
+  const drive = miles ? Math.max(c.minCharge, rounded) : 0, cc = miles && q.congestion ? c.congestion : 0, total = drive + cc;
+  const petrol = q.petrol > 0 ? +q.petrol : c.petrol, mpg = q.mpg > 0 ? +q.mpg : c.mpg, fuel = Math.round(fuelPence(miles, petrol, mpg)), cost = fuel + cc;
+  return {miles, mins, extra, time: Math.round(time), mileage: Math.round(mileage), drive, minUsed: !!miles && rounded < c.minCharge, cc, total, fuel, cost, keep: total - cost, perMile: fuelPence(1, petrol, mpg)};
+}
 const csvCell = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-if (typeof module !== 'undefined') module.exports = {sendsOut, oldPostDate, CAL, calEvents, calReminders, calSig, calOrder, SOURCES, P, gbp, sums, jobs, month, calUrl, handover, dueDate, csvCell, addDays, PRICING, quote, fuelPence, roundTripMiles, inCongestionZone, driveMinsThere, ucDefault, ucShift, ucPeriod};
+if (typeof module !== 'undefined') module.exports = {sendsOut, oldPostDate, CAL, calEvents, calReminders, calSig, calOrder, SOURCES, P, gbp, sums, jobs, month, calUrl, handover, dueDate, csvCell, addDays, PRICING, quote, fuelPence, roundTripMiles, inCongestionZone, driveMinsThere, deliveryPrice, ucDefault, ucShift, ucPeriod};

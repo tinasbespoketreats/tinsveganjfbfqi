@@ -33,7 +33,7 @@ function render() {
   const r = route();
   document.querySelectorAll('nav a').forEach(a => a.dataset.r === (r.startsWith('order-') ? 'orders' : r.startsWith('enquir') ? 'enquiries' : r) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   navBadge();
-  if (r === 'new-order' || r === 'edit' || r === 'price' || r === 'enquiry-new') return; // forms are drawn once by go()
+  if (r === 'new-order' || r === 'edit' || r === 'delivery' || r === 'enquiry-new') return; // forms are drawn once by go()
   if (r === 'enquiries') return viewEnquiries();
   if (r.startsWith('enquiry/')) { const id = r.slice(8); if (S.enqOpen === id && S.enqTyping && app.querySelector('#eMsg')) return; S.enqOpen = id; return viewEnquiry(); }
   if (r === 'calendar' && app.querySelector('#calPage')) return;
@@ -232,8 +232,8 @@ function viewEnquiry() {
 
   <section class="card"><h3>Quotes</h3>
     ${qs.length ? `<div class="stack">${qs.map((q, i) => `<div class="quote ${q.accepted ? 'ok' : ''}"><div class="row between"><b>${fmt(q.date)} · ${gbp(P(q.price))}</b>${q.accepted ? '<span class="pill done">Accepted</span>' : `<button class="link" data-acc="${i}">Customer accepted this</button>`}</div><div>${esc(q.includes)}</div>${P(q.delivery) ? `<div class="muted small">Includes ${gbp(P(q.delivery))} delivery</div>` : ''}${q.note ? `<div class="muted small">${esc(q.note)}</div>` : ''}<button class="link small" data-delq="${i}">Remove</button></div>`).join('')}</div>`
-      : '<p class="muted">No quote yet. Work one out with Price it, or type one in below.</p>'}
-    <div class="row"><button class="primary" id="ePrice">Work out a price with Price it</button></div>
+      : '<p class="muted">No quote yet. Type one in below.</p>'}
+    <div class="row"><button ${r.receive === 'deliver' ? 'class="primary" ' : ''}id="ePrice" type="button">Work out a hand delivery price</button></div>
     <div class="workq"><h4>Your working quote</h4><p class="hint">Only you can see this. It saves as you type, so you can keep changing it as ${esc(firstName(e))} changes the order. When it's final, press <b>Save quote</b>.</p><form id="qf" class="grid" novalidate>
       ${moneyInput('qPrice', '', 'Total price')}${moneyInput('qDel', '', 'Of which delivery', 'Leave blank if collection')}
       <div class="f" style="grid-column:1/-1"><label for="qInc">What's included</label><textarea id="qInc" rows="3" placeholder="e.g. 30 hand-piped biscuits, individually wrapped with gold bows, collection">${esc(wq.qInc ?? draft.qInc ?? (enqQty(e) ? enqQty(e) + ' × ' + (e.product || 'biscuits').toLowerCase() : ''))}</textarea></div>
@@ -285,6 +285,13 @@ function viewEnquiry() {
     TB.signedFrom(ENQ_BUCKET, files.map(f => f.path)).then(m => files.forEach((f, n) => { if (!m[f.path]) return; if (els[n].tagName === 'A') els[n].href = m[f.path]; else els[n].src = m[f.path]; })).catch(() => toast("Photos couldn't load. Check your connection."));
   }
   ['qPrice', 'qDel', 'qNote'].forEach(k => { const el = app.querySelector('#' + k); const v = wq[k] ?? draft[k]; if (el && v != null) el.value = v; });
+  if (S.delFill && S.delFill.id === e.id) {
+    // Coming back from Delivery price: put the delivery in the working quote, and keep the total price in step with it.
+    const fill = S.delFill, pEl = app.querySelector('#qPrice'), dEl = app.querySelector('#qDel'), was = P(dEl.value), price = P(pEl.value); S.delFill = null;
+    if (price > 0) pEl.value = ((price - was + P(fill.amount)) / 100).toFixed(2);
+    dEl.value = fill.amount;
+    setTimeout(() => { dEl.dispatchEvent(new Event('input', {bubbles: true})); app.querySelector('#qf')?.scrollIntoView({block: 'center'}); toast(price > 0 ? 'Delivery added and the total price updated.' : 'Delivery added. Now type the total price, including delivery.'); }, 0);
+  }
   let wqTimer;
   app.querySelectorAll('#qf input, #qf textarea').forEach(el => el.addEventListener('input', () => {
     clearTimeout(wqTimer); const s = app.querySelector('#qSaved'); if (s) s.textContent = '';
@@ -351,10 +358,9 @@ function viewEnquiry() {
     saveQuotes([...qs, {date: today(), price: (P(price) / 100).toFixed(2), delivery: P(app.querySelector('#qDel').value) ? (P(app.querySelector('#qDel').value) / 100).toFixed(2) : '', includes: inc, note: app.querySelector('#qNote').value.trim(), qty: enqQty(e)}], {status: 'quoted'}, 'Quote saved. The reply message has been updated.');
   };
   app.querySelector('#ePrice').onclick = () => {
-    const style = ['logo', 'image'].includes(r.product) ? 'Logo / photo topper' : r.product === 'box' ? 'Simple fondant' : 'Hand-piped design';
-    S.pq = {...S.pq, lines: [{style, qty: enqQty(e), topper: style === 'Logo / photo topper' ? 'Toppers 12 x 7cm' : 'No toppers'}], wrapped: r.wrap === 'yes',
-      delivery: r.receive === 'deliver' ? 'Personal delivery' : r.receive === 'post' ? 'Royal Mail – small' : 'Collection', postcode: r.receive === 'deliver' ? (r.postcode || '') : '', miles: '', driveMins: '', congestion: false, shapes: '', customCutter: r.b_stamp === 'Yes'};
-    S.enqQuoting = e.id; location.hash = '#price';
+    const pc = r.postcode || '';
+    if (pc && pc !== S.pd.postcode) Object.assign(S.pd, {postcode: pc, miles: '', driveMins: '', extraMins: '', congestion: false});
+    S.enqQuoting = e.id; location.hash = '#delivery';
   };
   const msg = () => app.querySelector('#eMsg').value;
   const extra = [], picGrid = app.querySelector('#mailPics');
@@ -473,10 +479,11 @@ function viewEnquiryNew() {
 }
 
 
-/* price an order */
-S.pq = {lines: [{style: 'Logo / photo topper', qty: '', topper: 'Toppers 12 x 7cm'}], wrapped: false, delivery: 'Collection', shapes: '', customCutter: false, postcode: '', miles: '', driveMins: '', congestion: false, petrol: PRICING.car.petrol, mpg: PRICING.car.mpg};
+/* delivery price: what to charge for a hand delivery */
+S.pd = {postcode: '', miles: '', driveMins: '', extraMins: '', congestion: false, petrol: PRICING.car.petrol, mpg: PRICING.car.mpg};
+S.delFill = null;
 const CAR = 'tina-car';
-try { const c = JSON.parse(localStorage.getItem(CAR)) || {}; if (c.petrol > 0) S.pq.petrol = c.petrol; if (c.mpg > 0) S.pq.mpg = c.mpg; } catch (e) {}
+try { const c = JSON.parse(localStorage.getItem(CAR)) || {}; if (c.petrol > 0) S.pd.petrol = c.petrol; if (c.mpg > 0) S.pd.mpg = c.mpg; } catch (e) {}
 const homeAt = {};
 const PICS = new Map();
 async function postcodeAt(p) {
@@ -486,129 +493,84 @@ async function postcodeAt(p) {
   const d = (await r.json()).result; return {lat: d.latitude, lon: d.longitude, postcode: d.postcode};
 }
 const mapsUrl = pc => 'https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=' + encodeURIComponent(PRICING.car.home) + '&destination=' + encodeURIComponent(PRICING.car.home) + '&waypoints=' + encodeURIComponent(pc);
-const TIER_NAMES = ['6–49', '50–99', '100–199', '200+'];
-function viewPrice() {
-  const q = S.pq, opt = (list, v) => list.map(x => `<option value="${esc(x)}" ${x === v ? 'selected' : ''}>${esc(x === 'Personal delivery' ? 'Personal delivery (from ' + gbp(PRICING.car.minCharge).replace('.00', '') + ')' : x)}</option>`).join('');
-  const styles = Object.keys(PRICING.styles), toppers = ['No toppers', ...Object.keys(PRICING.toppers)];
-  app.innerHTML = `<h2>Price an order</h2>
-  <p class="hint">Fill in the boxes below. The answer appears underneath — no maths needed.</p>
-  <form id="pf" novalidate>
-  <fieldset><legend>Biscuits</legend>
-    <div class="full lines" id="qlines"></div>
-    <div class="full"><button type="button" id="qadd">Add another style</button></div>
-  </fieldset>
-  <fieldset><legend>Extras</legend>
-    <label class="tick full"><input type="checkbox" id="qwrap" ${q.wrapped ? 'checked' : ''}>Individually wrapped with a bow (${gbp(PRICING.wrap)} each)</label>
-    <div class="f"><label for="qdel">Delivery</label><select id="qdel">${opt(Object.keys(PRICING.delivery), q.delivery)}</select></div>
-    <div id="qcar" class="full qcar" ${q.delivery === 'Personal delivery' ? '' : 'hidden'}>
+function viewDelivery() {
+  const q = S.pd, c = PRICING.car, enq = S.enqQuoting && S.enquiries.find(x => x.id === S.enqQuoting);
+  app.innerHTML = `${enq ? `<p><a href="#enquiry/${esc(enq.id)}">&larr; Back to ${esc(enq.name || 'the enquiry')}</a></p>` : ''}<h2>Delivery price</h2>
+  <p class="hint">Work out what to charge for a hand delivery. Type the postcode and press <b>Work out miles</b>. The answer appears underneath.</p>
+  <form id="df" novalidate>
+  <fieldset><legend>Where to</legend>
+    <div class="full qcar">
       <div class="f"><label for="qpc">Delivery postcode</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="qpc" autocomplete="off" autocapitalize="characters" placeholder="e.g. EN1 3PL" value="${esc(q.postcode)}" style="flex:1 1 auto"><button type="button" id="qfind">Work out miles</button></div></div>
-      <div class="f"><label for="qmiles">Miles there and back</label><input type="number" id="qmiles" min="0" step="0.1" inputmode="decimal" value="${esc(q.miles)}"><span class="hint" id="qmhint">From ${esc(PRICING.car.home)} to the customer and back. You can type your own miles.</span></div>
-      <div class="f"><label for="qmins">Minutes driving there</label><input type="number" id="qmins" min="0" step="1" inputmode="numeric" value="${esc(q.driveMins)}"><span class="hint">One way. The customer pays ${gbp(PRICING.car.perHour)} an hour for the drive there, plus ${PRICING.car.perMile}p a mile there and back. You can type your own time.</span></div>
-      <label class="tick full"><input type="checkbox" id="qcc" ${q.congestion ? 'checked' : ''}>Add the London Congestion Charge (${gbp(PRICING.car.congestion)}). Weekdays 7am to 6pm, weekends and bank holidays 12pm to 6pm.</label>
       <p class="err" id="qcarErr" role="alert" hidden></p>
-      <div class="f"><label for="qpetrol">Petrol price per litre</label><div class="money"><input type="number" id="qpetrol" min="0" step="0.01" inputmode="decimal" value="${(q.petrol / 100).toFixed(2)}"></div></div>
-      <div class="f"><label for="qmpg">Your car's miles per gallon</label><input type="number" id="qmpg" min="1" step="1" inputmode="numeric" value="${esc(q.mpg)}"><span class="hint">Remembered on this device.</span></div>
+      <div class="f"><label for="qmiles">Miles there and back</label><input type="number" id="qmiles" min="0" step="0.1" inputmode="decimal" value="${esc(q.miles)}"><span class="hint" id="qmhint">From ${esc(c.home)} to the customer and back. You can type your own miles.</span></div>
+      <div class="f"><label for="qmins">Minutes driving there</label><input type="number" id="qmins" min="0" step="1" inputmode="numeric" value="${esc(q.driveMins)}"><span class="hint">One way only. You can type your own time.</span></div>
+      <div class="f"><label for="qextra">Extra minutes for traffic</label><input type="number" id="qextra" min="0" step="5" inputmode="numeric" placeholder="0" value="${esc(q.extraMins)}"><span class="hint">Add time for busy areas, rush hour or roadworks.</span></div>
+      <label class="tick full"><input type="checkbox" id="qcc" ${q.congestion ? 'checked' : ''}>Add the London Congestion Charge (${gbp(c.congestion)}). Weekdays 7am to 6pm, weekends and bank holidays 12pm to 6pm.</label>
     </div>
-    <div class="f"><label for="qshapes">Shapes you don't have a cutter for</label><input type="number" id="qshapes" min="0" step="1" inputmode="numeric" value="${esc(q.shapes)}"><span class="hint">${gbp(PRICING.firstCutter)} for the first, ${gbp(PRICING.extraCutter)} each after</span></div>
-    <label class="tick full"><input type="checkbox" id="qcustom" ${q.customCutter ? 'checked' : ''}>Custom cutter or stamp (${gbp(PRICING.customCutter)})</label>
   </fieldset>
+  <details class="howto"><summary>Your car (for the petrol cost)</summary><div class="qcar">
+    <div class="f"><label for="qpetrol">Petrol price per litre</label><div class="money"><input type="number" id="qpetrol" min="0" step="0.01" inputmode="decimal" value="${(q.petrol / 100).toFixed(2)}"></div></div>
+    <div class="f"><label for="qmpg">Miles per gallon</label><input type="number" id="qmpg" min="1" step="1" inputmode="numeric" value="${esc(q.mpg)}"><span class="hint">Remembered on this device.</span></div>
+  </div></details>
   </form>
-  <div id="qres" class="stack"></div>`;
-  const box = app.querySelector('#qlines');
-  const drawLines = () => {
-    box.innerHTML = q.lines.map((l, i) => `<div class="qline" data-i="${i}">
-      <div class="f"><label for="qs${i}">Style</label><select id="qs${i}" data-k="style">${opt(styles, l.style)}</select></div>
-      <div class="f"><label for="qn${i}">How many</label><input type="number" id="qn${i}" data-k="qty" min="0" step="1" inputmode="numeric" value="${esc(l.qty)}"></div>
-      <div class="f"><label for="qt${i}">Toppers</label><select id="qt${i}" data-k="topper">${opt(toppers, l.topper)}</select></div>
-      ${q.lines.length > 1 ? `<button type="button" class="qx" data-x="${i}" aria-label="Remove this style">✕</button>` : '<span></span>'}</div>`).join('');
-  };
-  drawLines(); showQuote();
-  const f = app.querySelector('#pf');
-  f.addEventListener('input', e => { const ln = e.target.closest('.qline');
-    if (ln) q.lines[ln.dataset.i][e.target.dataset.k] = e.target.value;
-    q.wrapped = f.querySelector('#qwrap').checked; q.delivery = f.querySelector('#qdel').value; q.shapes = f.querySelector('#qshapes').value; q.customCutter = f.querySelector('#qcustom').checked;
-    f.querySelector('#qcar').hidden = q.delivery !== 'Personal delivery';
-    q.postcode = f.querySelector('#qpc').value; q.miles = f.querySelector('#qmiles').value; q.driveMins = f.querySelector('#qmins').value; q.congestion = f.querySelector('#qcc').checked;
+  <div id="dres" class="stack"></div>`;
+  showDelivery();
+  const f = app.querySelector('#df');
+  f.addEventListener('input', e => {
+    q.postcode = f.querySelector('#qpc').value; q.miles = f.querySelector('#qmiles').value; q.driveMins = f.querySelector('#qmins').value; q.extraMins = f.querySelector('#qextra').value; q.congestion = f.querySelector('#qcc').checked;
     const pt = Math.round(parseFloat(f.querySelector('#qpetrol').value) * 100), mg = parseFloat(f.querySelector('#qmpg').value);
-    q.petrol = pt > 0 ? pt : PRICING.car.petrol; q.mpg = mg > 0 ? mg : PRICING.car.mpg;
+    q.petrol = pt > 0 ? pt : c.petrol; q.mpg = mg > 0 ? mg : c.mpg;
     if (e.target.id === 'qpetrol' || e.target.id === 'qmpg') { try { localStorage.setItem(CAR, JSON.stringify({petrol: q.petrol, mpg: q.mpg})); } catch (x) {} }
-    showQuote(); });
-  f.addEventListener('change', e => { if (e.target.type !== 'number') f.dispatchEvent(new Event('input')); });
+    showDelivery(); });
+  f.addEventListener('change', e => { if (e.target.type === 'checkbox') f.dispatchEvent(new Event('input')); });
   const findMiles = async () => {
     const err = f.querySelector('#qcarErr'), btn = f.querySelector('#qfind'), pc = f.querySelector('#qpc').value.trim(); err.hidden = true;
     if (!pc) { err.textContent = 'Type the delivery postcode first.'; err.hidden = false; return; }
     btn.disabled = true; btn.textContent = 'Working it out…';
     try {
-      homeAt.v ||= await postcodeAt(PRICING.car.home);
+      homeAt.v ||= await postcodeAt(c.home);
       const dest = await postcodeAt(pc), miles = roundTripMiles(homeAt.v, dest), inZone = inCongestionZone(dest);
       f.querySelector('#qpc').value = dest.postcode; f.querySelector('#qmiles').value = miles;
       f.querySelector('#qmins').value = driveMinsThere(homeAt.v, dest); f.querySelector('#qcc').checked = inZone;
-      f.querySelector('#qmhint').innerHTML = `About ${miles} miles from ${esc(PRICING.car.home)} to ${esc(dest.postcode)} and back. <a href="${esc(mapsUrl(dest.postcode))}" target="_blank" rel="noopener">Check the route on Google Maps</a> and type the exact miles if you like.${inZone ? ' <b>This address is in the Congestion Charge zone</b>, so the charge has been ticked. Untick it if you deliver outside charging hours.' : ''}`;
+      f.querySelector('#qmhint').innerHTML = `About ${miles} miles from ${esc(c.home)} to ${esc(dest.postcode)} and back. <a href="${esc(mapsUrl(dest.postcode))}" target="_blank" rel="noopener">Check the route on Google Maps</a> and type the exact miles and minutes if you like.${inZone ? ' <b>This address is in the Congestion Charge zone</b>, so the charge has been ticked. Untick it if you deliver outside charging hours.' : ''}`;
       f.dispatchEvent(new Event('input'));
     } catch (x) { err.textContent = x.code === 'nf' ? "That postcode wasn't found. Check it and try again." : "The miles couldn't be worked out. Check your connection, or type the miles yourself."; err.hidden = false; }
     btn.disabled = false; btn.textContent = 'Work out miles';
   };
   f.querySelector('#qfind').onclick = findMiles;
-  if (S.enqQuoting && q.postcode && !q.miles) findMiles();
   f.querySelector('#qpc').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); findMiles(); } });
-  f.querySelector('#qadd').onclick = () => { q.lines.push({style: 'Simple fondant', qty: '', topper: 'No toppers'}); drawLines(); showQuote(); box.querySelector(`#qn${q.lines.length - 1}`).focus(); };
-  box.addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (!x) return; q.lines.splice(+x.dataset.x, 1); drawLines(); showQuote(); });
+  if (q.postcode && !q.miles) findMiles();
 }
-function showQuote() {
-  const q = S.pq, r = quote(q), out = app.querySelector('#qres'), key = JSON.stringify(q); if (!out || out.dataset.key === key) return; out.dataset.key = key;
-  const wasOpen = !!out.querySelector('details.howto[open]');
-  if (!r.n) { out.innerHTML = `<div class="empty">Type how many biscuits to see the price.</div>`; return; }
+function showDelivery() {
+  const q = S.pd, c = PRICING.car, out = app.querySelector('#dres'), key = JSON.stringify(q); if (!out || out.dataset.key === key) return; out.dataset.key = key;
+  const r = deliveryPrice(q), enq = S.enqQuoting && S.enquiries.find(x => x.id === S.enqQuoting);
+  if (!r.miles) { out.innerHTML = `<div class="empty">Type the delivery postcode and press <b>Work out miles</b>, or type the miles yourself.</div>`; return; }
   const row = (k, v, cls = '') => `<div class="${cls}"><span>${k}</span><span>${v}</span></div>`;
-  const timeTxt = mins => { const m = Math.max(5, Math.round(mins / 5) * 5), h = Math.floor(m / 60), r = m % 60; return [h && h + (h === 1 ? ' hour' : ' hours'), r && r + ' mins'].filter(Boolean).join(' '); };
-  const pounds0 = p => '£' + Math.round(p / 100);
-  const verdict = {min: ['bad', `The smallest order you take is ${PRICING.minOrder} biscuits.`],
-    good: ['good', `✓ This is a good price.`],
-    low: ['warn', `⚠ This price is too low for the work. Try charging more.`]}[r.verdict];
-  const boxTxt = [r.boxes.big && r.boxes.big + ' big', r.boxes.large && r.boxes.large + ' large', r.boxes.small && r.boxes.small + ' small'].filter(Boolean).join(', ');
-  const sheetTxt = r.sheets.map(s => s.sheets + ' × ' + s.topper.replace('Toppers ', '')).join(', ');
-  out.innerHTML = `${r.drive && !r.drive.miles ? '<div class="notice warn"><span>Type the delivery postcode and press <b>Work out miles</b> to add the delivery.</span></div>' : ''}
-  <section class="answer" aria-label="The answer">
-    <div class="ans-main"><span>Charge the customer</span><b id="ansCharge">${gbp(r.charge.total)}</b></div>
-    <div class="ans-row"><span>Payment to confirm the order</span><b id="ansDeposit">${gbp(r.charge.total)}</b></div>
-    <div class="ans-row"><span>It costs you</span><b id="ansCost">${gbp(r.cost.total)}</b></div>
-    <div class="ans-row keep"><span>You keep</span><b id="ansKeep" class="${r.profit < 0 ? 'neg' : ''}">${gbp(r.profit)}</b></div>
-    <div class="ans-row"><span>Time it will take</span><b id="ansTime">${timeTxt(r.minutes)}</b></div>
-    <p class="notice ${verdict[0]}"><span><b>${verdict[1]}</b>${r.verdict === 'min' ? '' : ` You earn about ${pounds0(r.perHour)} for every hour you work.`}</span></p>
+  const pence = p => (p / 100).toFixed(2);
+  out.innerHTML = `<section class="answer" aria-label="The answer">
+    <div class="ans-main"><span>Charge the customer for delivery</span><b id="ansCharge">${gbp(r.total)}</b></div>
+    <div class="ans-row"><span>Driving time there</span><b>${r.mins} mins</b></div>
+    <div class="ans-row"><span>Miles there and back</span><b>${r.miles}</b></div>
+    <div class="ans-row"><span>Petrol costs you about</span><b>${gbp(r.cost)}</b></div>
+    <div class="ans-row keep"><span>You keep</span><b class="${r.keep < 0 ? 'neg' : ''}">${gbp(r.keep)}</b></div>
   </section>
-  <div class="row">${S.enqQuoting ? `<button class="primary big-btn" id="qsaveq" type="button">Save as a quote for ${esc((S.enquiries.find(x => x.id === S.enqQuoting) || {}).name || 'this enquiry')}</button>` : ''}<button class="${S.enqQuoting ? '' : 'primary '}big-btn" id="qorder" type="button">Start an order with these figures</button></div>
-  <details class="howto"><summary>Show how this was worked out</summary><div class="stack">
-  <section class="card"><h3>What the customer pays</h3><div class="total">
-    ${r.lines.map(l => row(`${l.qty} × ${esc(l.style)} at ${gbp(l.price)}`, gbp(l.total))).join('')}
-    ${r.charge.wrapping ? row('Individual wrapping', gbp(r.charge.wrapping)) : ''}${r.charge.cutters ? row('Cutters', gbp(r.charge.cutters)) : ''}${r.charge.delivery ? row(r.drive ? `Personal delivery (${r.drive.mins} mins each way, ${r.drive.miles} miles there and back${r.drive.congestion ? ', including ' + gbp(PRICING.car.congestion) + ' Congestion Charge' : ''})` : esc(q.delivery), gbp(r.charge.delivery)) : ''}
-    ${row('Total to charge', gbp(r.charge.total), 'big')}${row('Paid in full to confirm', gbp(r.charge.total))}</div>
-    <p class="hint">${r.n} biscuits, so the ${TIER_NAMES[r.tier]} biscuits price is used.</p></section>
-  <section class="card"><h3>What it costs you</h3><div class="total">
-    ${row('Ingredients (biscuit and icing)', gbp(r.cost.ingredients))}${r.cost.toppers ? row(`Toppers (buy ${esc(sheetTxt)})`, gbp(r.cost.toppers)) : ''}
-    ${row(`Boxes (${boxTxt})`, gbp(r.cost.boxes))}${r.cost.bagsBows ? row('Bows', gbp(r.cost.bagsBows)) : ''}
-    ${r.cost.cutters ? row('Cutters', gbp(r.cost.cutters)) : ''}${r.cost.postage ? row(r.drive ? `Petrol (${r.drive.miles} miles at ${(r.drive.perMile).toFixed(1)}p a mile)${r.drive.congestion ? ' and Congestion Charge' : ''}` : 'Postage', gbp(r.cost.postage)) : ''}
-    ${row('Total costs', gbp(r.cost.total), 'big')}${row('Profit (money you keep)', `<span class="${r.profit < 0 ? 'neg' : ''}">${gbp(r.profit)}</span>`, 'big')}</div></section>
-  </div></details>`;
-  if (wasOpen) out.querySelector('details.howto').open = true;
-  out.querySelector('#qsaveq')?.addEventListener('click', async () => {
-    const id = S.enqQuoting, e = S.enquiries.find(x => x.id === id); if (!e) return;
-    const pounds = p => (p / 100).toFixed(2);
-    const how = r.drive ? 'hand delivery' + (r.drive.congestion ? ' (including the Congestion Charge)' : '') : q.delivery === 'Collection' ? 'collection from Edmonton' : q.delivery.startsWith('Royal Mail') ? 'Royal Mail Tracked 24 postage' : q.delivery.toLowerCase();
-    const includes = [r.lines.map(l => `${l.qty} × ${l.style.toLowerCase()} biscuits`).join(', ') + (q.wrapped ? ', individually wrapped with a bow' : ''), r.charge.cutters ? 'custom cutters' : '', how].filter(Boolean).join(', ');
-    const quote = {date: today(), price: pounds(r.charge.total), delivery: r.charge.delivery ? pounds(r.charge.delivery) : '', includes: includes.charAt(0).toUpperCase() + includes.slice(1), note: '', qty: String(r.n)};
-    if (await enqSave(id, {quotes: [...(e.quotes || []), quote], status: 'quoted'}, 'Quote saved. Check the reply message, then send it.')) { S.enqQuoting = null; location.hash = '#enquiry/' + id; }
-  });
-  out.querySelector('#qorder').onclick = () => {
+  <div class="row">${enq ? `<button class="primary big-btn" id="dUse" type="button">Add ${gbp(r.total)} delivery to ${esc(firstName(enq))}'s quote</button>` : ''}<button class="${enq ? '' : 'primary '}big-btn" id="dOrder" type="button">Start an order with this delivery</button></div>
+  <details class="howto"><summary>Show how this was worked out</summary><div class="total">
+    ${row(`Drive there: ${r.mins} mins${r.extra ? ' (including ' + r.extra + ' extra for traffic)' : ''} at ${gbp(c.perHour)} an hour`, '£' + pence(r.time))}
+    ${row(`Miles: ${r.miles} there and back at ${c.perMile}p a mile`, '£' + pence(r.mileage))}
+    ${row(r.minUsed ? `Comes to £${pence(r.time + r.mileage)}, so the ${gbp(c.minCharge)} minimum is used` : 'Rounded to the nearest £1', gbp(r.drive))}
+    ${r.cc ? row('London Congestion Charge', gbp(r.cc)) : ''}
+    ${row('Delivery charge', gbp(r.total), 'big')}
+    ${row(`Petrol: ${r.miles} miles at about ${r.perMile.toFixed(1)}p a mile${r.cc ? ', plus the Congestion Charge' : ''}`, gbp(r.cost))}
+    ${row('You keep', `<span class="${r.keep < 0 ? 'neg' : ''}">${gbp(r.keep)}</span>`, 'big')}</div></details>`;
+  out.querySelector('#dUse')?.addEventListener('click', () => { S.delFill = {id: enq.id, amount: pence(r.total), postcode: q.postcode}; S.enqQuoting = null; location.hash = '#enquiry/' + enq.id; });
+  out.querySelector('#dOrder').onclick = () => {
     let d = {}; try { d = JSON.parse(localStorage.getItem(DRAFT)) || {}; } catch (e) {}
-    const pounds = p => (p / 100).toFixed(2), post = r.charge.delivery > 0;
-    Object.assign(d, {biscuits: true, biscuitQty: String(r.n), price: pounds(r.charge.total - r.charge.delivery),
-      details: [r.lines.map(l => `${l.qty} × ${l.style}${PRICING.toppers[l.topper] ? ' (' + l.topper + ')' : ''}`).join('\n'), d.details].filter(Boolean).join('\n\n'),
-      cellophane: !!q.wrapped, bow: q.wrapped ? 'with' : (d.bow || ''),
-      fulfilment: post ? (r.drive ? 'delivery' : 'post') : (d.fulfilment || 'collection'), deliveryFee: post ? pounds(r.charge.delivery) : '',
-      deliveryAddress: d.deliveryAddress || (r.drive && q.postcode ? q.postcode.toUpperCase() : ''),
-      costs: [['Ingredients', r.cost.ingredients], ['Toppers' + (sheetTxt ? ' (' + sheetTxt + ')' : ''), r.cost.toppers], ['Boxes (' + boxTxt + ')', r.cost.boxes], ['Bows', r.cost.bagsBows], ['Cutters', r.cost.cutters], [r.drive ? `Petrol (${r.drive.miles} miles)` : 'Postage', r.cost.postage]]
-        .filter(([, a]) => a).map(([item, a]) => ({item, amount: pounds(a)}))});
+    const costName = `Petrol (${r.miles} miles)${r.cc ? ' and Congestion Charge' : ''}`;
+    Object.assign(d, {fulfilment: 'delivery', deliveryFee: pence(r.total), deliveryAddress: d.deliveryAddress || (q.postcode ? q.postcode.toUpperCase() : ''),
+      costs: [...(d.costs || []).filter(x => !/^Petrol/.test(x.item || '')), {item: costName, amount: pence(r.cost)}]});
     try { localStorage.setItem(DRAFT, JSON.stringify(d)); } catch (e) {}
-    location.hash = '#new-order'; toast('Prices added. Fill in the customer and dates.');
+    location.hash = '#new-order'; toast('Delivery added. Fill in the customer, treats and dates.');
   };
 }
 
@@ -982,8 +944,9 @@ app.addEventListener('change', e => { if (e.target.id === 'fs') { S.status = e.t
 function go() {
   const r = route();
   if (r === 'new-order') { let d = {}; try { d = JSON.parse(localStorage.getItem(DRAFT)) || {}; } catch (e) {} render(); viewForm(d); window.scrollTo(0, 0); return; }
-  if (r !== 'price') S.enqQuoting = null;
-  if (r === 'price') { render(); viewPrice(); window.scrollTo(0, 0); return; }
+  if (r === 'price') { history.replaceState(null, '', '#delivery'); return go(); } // old link to Price it
+  if (r !== 'delivery') S.enqQuoting = null;
+  if (r === 'delivery') { render(); viewDelivery(); window.scrollTo(0, 0); return; }
   if (r === 'enquiry-new') { render(); viewEnquiryNew(); window.scrollTo(0, 0); return; }
   if (r.startsWith('enquiry/')) S.enqTyping = false;
   if (r === 'calendar') { render(); window.scrollTo(0, 0); return; }
