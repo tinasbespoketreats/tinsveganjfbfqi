@@ -3,7 +3,8 @@
 const app = document.getElementById('app');
 const S = {orders: [], expenses: [], db: null, ready: {o: false, e: false}, stale: false, failed: false, year: null, ym: null, q: '', status: 'Active', open: null, dirty: false, downloads: null, uc: null};
 const STATUSES = ['Confirmed', 'In progress', 'Ready', 'Completed', 'Cancelled'];
-const CATS = ['Ingredients', 'Packaging', 'Equipment', 'Delivery and travel', 'Marketing', 'Fees', 'Other'];
+const CATS = ['Packaging', 'Cutters', 'Ingredients', 'Branding materials', 'Marketing ads', 'Business apps / online tools', 'Postage', 'Delivery / petrol', 'Business equipment', 'Other'];
+const catOpts = sel => CATS.concat(sel && !CATS.includes(sel) ? [sel] : []).map(c => `<option ${c === sel ? 'selected' : ''}>${esc(c)}</option>`).join('');
 const UC_TYPE = {Ingredients: 'Goods and materials', Packaging: 'Goods and materials', Equipment: 'Office and equipment costs', Marketing: 'Marketing and advertising'};
 const DRAFT = 'tina-order-draft', EDIT_DRAFT = 'tina-order-edit-', ENQ_DRAFT = 'tina-enq-draft-', MAIL_OK = 'tina-mail-ok';
 const getDraft = k => { try { return JSON.parse(localStorage.getItem(k)) || null; } catch (e) { return null; } };
@@ -117,7 +118,7 @@ function viewOrder() {
     ${item('Dietary preference', o.dietary)}${item('Colour scheme', o.colourScheme)}${item('Packaging', o.windowBox ? 'No wrapping, just a windowed box' : [o.cellophane ? 'Wrapped in cellophane' : 'No cellophane', o.bow === 'with' ? 'with a ' + (o.bowColour || '') + ' bow' : o.bow === 'without' ? 'without a bow' : ''].filter(Boolean).join(', '))}
     ${item('Deposit paid on', s.deposit ? fmt(o.depositDate) : '')}${item('Paid in full on', o.balancePaid ? fmt(o.balancePaidDate) : '')}${item('Balance due on', s.outstanding ? fmt(dueDate(o)) : '')}
     <div class="full" style="grid-column:1/-1"><h3>Theme, design and ideas</h3>${esc(o.details) || '<span class="muted">Nothing added.</span>'}</div>
-    ${(o.costs || []).length ? `<div style="grid-column:1/-1"><h3>Expenses on this order</h3>${o.costs.map(c => esc(c.item) + ': ' + gbp(P(c.amount))).join('\n')}</div>` : ''}
+    ${(o.costs || []).length ? `<div style="grid-column:1/-1"><h3>Expenses on this order</h3>${o.costs.map(c => esc([c.type, c.item].filter(Boolean).join(' – ')) + ': ' + gbp(P(c.amount))).join('\n')}</div>` : ''}
   </section>
   ${(o.images || []).length ? `<section class="card"><h3>Images</h3><div class="thumbs" id="orderImgs"></div></section>` : ''}
   <div class="row" id="delrow"><button class="danger" id="del">Delete order</button></div>`;
@@ -685,12 +686,12 @@ function viewForm(o) {
   </form>`;
   const f = app.querySelector('#f'), linesEl = f.querySelector('#lines');
   const addLine = (c = {}) => { const d = document.createElement('div'); d.className = 'line'; const n = linesEl.children.length + Math.random().toString(36).slice(2, 6);
-    d.innerHTML = `<input type="text" id="ci${n}" aria-label="Expense" placeholder="e.g. Fondant, boxes" value="${esc(c.item)}"><div class="money"><input type="number" id="ca${n}" aria-label="Amount" step="0.01" min="0" inputmode="decimal" value="${esc(c.amount)}"></div><button type="button" aria-label="Remove expense">✕</button>`;
+    d.innerHTML = `<select id="ct${n}" aria-label="Expense type">${catOpts(c.type || (c.item || c.amount ? 'Other' : ''))}</select><input type="text" id="ci${n}" aria-label="Info (optional)" placeholder="Info (optional)" value="${esc(c.item)}"><div class="money"><input type="number" id="ca${n}" aria-label="Amount" step="0.01" min="0" inputmode="decimal" value="${esc(c.amount)}"></div><button type="button" aria-label="Remove expense">✕</button>`;
     d.querySelector('button').onclick = () => { d.remove(); sync(); }; linesEl.append(d); };
   (o.costs?.length ? o.costs : [{}]).forEach(addLine);
   const read = () => { const d = Object.fromEntries(new FormData(f)); ['biscuits', 'cupcakes', 'cellophane', 'windowBox'].forEach(k => d[k] = !!f[k].checked);
     if (d.windowBox) { d.cellophane = false; d.bow = ''; d.bowColour = ''; }
-    d.costs = [...linesEl.children].map(l => ({item: l.querySelector('input[type=text]').value.trim(), amount: l.querySelector('input[type=number]').value})).filter(c => c.item || c.amount);
+    d.costs = [...linesEl.children].map(l => ({type: l.querySelector('select').value, item: l.querySelector('input[type=text]').value.trim(), amount: l.querySelector('input[type=number]').value})).filter(c => c.item || c.amount);
     const p = d.payment; d.balancePaid = p === 'paid'; d.balancePaidDate = p === 'paid' ? d.paidDate : '';
     if (p === 'none') { d.deposit = ''; d.depositDate = ''; }
     if (d.fulfilment !== 'post') { d.postDate = ''; d.postTime = ''; d.trackingNumber = ''; }
@@ -849,11 +850,13 @@ function viewMoney() {
   </tbody><tfoot><tr><td>Year</td><td>${tot('orders')}</td><td>${gbp(tot('income'))}</td><td>${gbp(tot('expenses'))}</td><td class="${tot('profit') < 0 ? 'neg' : ''}">${gbp(tot('profit'))}</td><td>${gbp(tot('received'))}</td></tr></tfoot></table></div></section>
   <section class="card"><h3>Add a business expense</h3><p class="small muted">For costs that aren't tied to one order, such as bulk ingredients, equipment or adverts.</p>
   <form id="ef" novalidate style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end">
-    ${field('exDate', today(), 'Date', 'date')}${field('exItem', '', 'What was it?')}
-    <div class="f"><label for="exCat">Type</label><select id="exCat">${CATS.map(c => `<option>${c}</option>`).join('')}</select></div>
-    ${moneyInput('exAmt', '', 'Amount')}<button class="primary" type="submit">Add expense</button>
+    ${field('exDate', today(), 'Date', 'date')}
+    <div class="f"><label for="exCat">Type</label><select id="exCat">${catOpts()}</select></div>
+    ${moneyInput('exAmt', '', 'Amount')}
+    <div class="f" style="grid-column:1/-1"><label for="exItem">Info (optional)</label><input type="text" id="exItem" placeholder="Any specifics, e.g. 100 cellophane bags from Amazon"></div>
+    <button class="primary" type="submit">Add expense</button>
   </form><p class="err" id="exErr" role="alert" hidden></p></section>
-  <section class="stack"><h3>Business expenses in ${esc(name)}</h3>${ex.length ? `<div class="scroll"><table><thead><tr><th>What</th><th>Type</th><th>Date</th><th>Amount</th><th></th></tr></thead><tbody>${ex.map(e => `<tr><td style="white-space:normal">${esc(e.item)}${e.example ? ' <span class="pill">Example</span>' : ''}</td><td>${esc(e.category)}</td><td>${fmt(e.date, {day: 'numeric', month: 'short'})}</td><td>${gbp(P(e.amount))}</td><td><button class="link" data-delex="${esc(e.id)}">Remove</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No business expenses this month.</div>'}</section>
+  <section class="stack"><h3>Business expenses in ${esc(name)}</h3>${ex.length ? `<div class="scroll"><table><thead><tr><th>Type</th><th>Info</th><th>Date</th><th>Amount</th><th></th></tr></thead><tbody>${ex.map(e => `<tr><td>${esc(e.category)}</td><td style="white-space:normal">${esc(e.item)}${e.example ? ' <span class="pill">Example</span>' : ''}</td><td>${fmt(e.date, {day: 'numeric', month: 'short'})}</td><td>${gbp(P(e.amount))}</td><td><button class="link" data-delex="${esc(e.id)}">Remove</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No business expenses this month.</div>'}</section>
   <section class="stack"><h3>Orders in ${esc(name)}</h3>${mo.length ? `<div class="scroll"><table><thead><tr><th>Customer</th><th>Event</th><th>Income</th><th>Expenses</th><th>Profit</th></tr></thead><tbody>${mo.map(o => { const s = sums(o); return `<tr class="pick" data-open="${esc(o.id)}" tabindex="0"><td>${esc(o.customerName)}</td><td>${fmt(o.eventDate, {day: 'numeric', month: 'short'})}</td><td>${gbp(s.income)}</td><td>${gbp(s.costs)}</td><td class="${s.profit < 0 ? 'neg' : ''}">${gbp(s.profit)}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">No orders with an event this month.</div>'}</section>${ucHtml}`;
   app.querySelector('#yr').onchange = e => { S.year = e.target.value; S.ym = S.year + S.ym.slice(4); viewMoney(); };
   const ucKeep = () => { const o = app.querySelector('.uc details')?.open; S.ucOpen = true; viewMoney(); if (o) app.querySelector('.uc details').open = true; };
@@ -864,7 +867,7 @@ function viewMoney() {
   ['ucFrom', 'ucTo'].forEach(id => app.querySelector('#' + id).addEventListener('change', e => { const v = e.target.value; if (!v) return; S.uc = {...S.uc, [id === 'ucFrom' ? 'from' : 'to']: v}; ucKeep(); }));
   app.querySelector('#ef').addEventListener('submit', async ev => { ev.preventDefault();
     const q = id => app.querySelector('#' + id), err = q('exErr'), item = q('exItem').value.trim(), amount = q('exAmt').value, date = q('exDate').value;
-    if (!item || !P(amount) || !date) { err.textContent = 'Add a date, what it was and the amount.'; err.hidden = false; return; }
+    if (!P(amount) || !date) { err.textContent = 'Add a date and the amount.'; err.hidden = false; return; }
     if (!S.db) { err.textContent = "This can't save right now."; err.hidden = false; return; }
     try { await S.db.collection('expenses').add({date, item, amount, category: q('exCat').value, createdAt: new Date().toISOString()}); S.ym = date.slice(0, 7); S.year = date.slice(0, 4); toast('Expense added'); }
     catch (x) { err.textContent = "That didn't save. Check your connection and try again."; err.hidden = false; } });
