@@ -194,3 +194,6 @@ tfoot td{font-weight:800;border-top:2px solid var(--line);border-bottom:0}
 .bigtick:has(input:checked){background:var(--accent-soft)}
 .line{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 112px auto}
 @media (max-width:600px){.line{grid-template-columns:minmax(0,1fr) 96px auto}.line select{grid-column:1/-1}}
+.exbtns{white-space:nowrap}
+.exbtns .link+.link{margin-left:10px}
+.exinfo td{white-space:normal;color:var(--muted);font-size:14px;padding-top:0}

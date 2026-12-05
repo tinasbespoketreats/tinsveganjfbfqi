@@ -856,7 +856,7 @@ function viewMoney() {
     <div class="f" style="grid-column:1/-1"><label for="exItem">Info (optional)</label><input type="text" id="exItem" placeholder="Any specifics, e.g. 100 cellophane bags from Amazon"></div>
     <button class="primary" type="submit">Add expense</button>
   </form><p class="err" id="exErr" role="alert" hidden></p></section>
-  <section class="stack"><h3>Business expenses in ${esc(name)}</h3>${ex.length ? `<div class="scroll"><table><thead><tr><th>Type</th><th>Info</th><th>Date</th><th>Amount</th><th></th></tr></thead><tbody>${ex.map(e => `<tr><td>${esc(e.category)}</td><td style="white-space:normal">${esc(e.item)}${e.example ? ' <span class="pill">Example</span>' : ''}</td><td>${fmt(e.date, {day: 'numeric', month: 'short'})}</td><td>${gbp(P(e.amount))}</td><td><button class="link" data-delex="${esc(e.id)}">Remove</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No business expenses this month.</div>'}</section>
+  <section class="stack"><h3>Business expenses in ${esc(name)}</h3>${ex.length ? `<div class="scroll"><table><thead><tr><th>Type</th><th>Date</th><th>Amount</th><th></th></tr></thead><tbody>${ex.map(e => `<tr><td>${esc(e.category || 'Other')}${e.example ? ' <span class="pill">Example</span>' : ''}</td><td>${fmt(e.date, {day: 'numeric', month: 'short'})}</td><td>${gbp(P(e.amount))}</td><td class="exbtns">${e.item && e.item !== e.category ? `<button class="link" data-exmore="${esc(e.id)}" aria-expanded="false">See more</button>` : ''}<button class="link" data-delex="${esc(e.id)}">Remove</button></td></tr>${e.item && e.item !== e.category ? `<tr class="exinfo" id="exi-${esc(e.id)}" hidden><td colspan="4">${esc(e.item)}</td></tr>` : ''}`).join('')}</tbody></table></div>` : '<div class="empty">No business expenses this month.</div>'}</section>
   <section class="stack"><h3>Orders in ${esc(name)}</h3>${mo.length ? `<div class="scroll"><table><thead><tr><th>Customer</th><th>Event</th><th>Income</th><th>Expenses</th><th>Profit</th></tr></thead><tbody>${mo.map(o => { const s = sums(o); return `<tr class="pick" data-open="${esc(o.id)}" tabindex="0"><td>${esc(o.customerName)}</td><td>${fmt(o.eventDate, {day: 'numeric', month: 'short'})}</td><td>${gbp(s.income)}</td><td>${gbp(s.costs)}</td><td class="${s.profit < 0 ? 'neg' : ''}">${gbp(s.profit)}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">No orders with an event this month.</div>'}</section>${ucHtml}`;
   app.querySelector('#yr').onchange = e => { S.year = e.target.value; S.ym = S.year + S.ym.slice(4); viewMoney(); };
   const ucKeep = () => { const o = app.querySelector('.uc details')?.open; S.ucOpen = true; viewMoney(); if (o) app.querySelector('.uc details').open = true; };
@@ -967,10 +967,11 @@ function viewCalendar() {
 
 /* events */
 app.addEventListener('click', async e => {
-  const t = e.target.closest('[data-open],[data-enq],[data-ym],[data-delex],#clearEx'); if (!t) return;
+  const t = e.target.closest('[data-open],[data-enq],[data-ym],[data-exmore],[data-delex],#clearEx'); if (!t) return;
   if (t.dataset.open) { S.open = t.dataset.open; location.hash = '#order'; }
   if (t.dataset.enq) location.hash = '#enquiry/' + t.dataset.enq;
   else if (t.dataset.ym) { S.ym = t.dataset.ym; viewMoney(); }
+  else if (t.dataset.exmore) { const r = document.getElementById('exi-' + t.dataset.exmore); if (r) { r.hidden = !r.hidden; t.textContent = r.hidden ? 'See more' : 'See less'; t.setAttribute('aria-expanded', String(!r.hidden)); } }
   else if (t.dataset.delex) { try { await S.db.doc('expenses/' + t.dataset.delex).delete(); toast('Expense removed'); } catch (x) { toast("That didn't remove. Try again."); } }
   else if (t.id === 'clearEx') { t.disabled = true; try { for (const o of S.orders.filter(x => x.example)) await S.db.doc('orders/' + o.id).delete(); for (const x of S.expenses.filter(x => x.example)) await S.db.doc('expenses/' + x.id).delete(); toast('Examples removed'); } catch (x) { t.disabled = false; toast("That didn't finish. Try again."); } }
 });
