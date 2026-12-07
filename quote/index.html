@@ -124,7 +124,7 @@
     <div class="fields">
       <div class="f"><label for="name">Your name <span class="req">*</span></label><input id="name" name="name" autocomplete="name" required data-label="Name"></div>
       <div class="row2">
-        <div class="f"><label for="email">Email address <span class="req">*</span></label><input id="email" name="email" type="email" autocomplete="email" inputmode="email" required data-label="Email"></div>
+        <div class="f"><label for="email">Email address <span class="req">*</span></label><input id="email" name="email" type="email" autocomplete="email" inputmode="email" required data-label="Email"><span class="hint" style="font-size:13px">Please double-check it. My quote comes from tinasbespoketreats@gmail.com.</span></div>
         <div class="f"><label for="phone">Phone number <span class="req">*</span></label><input id="phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" required data-label="Phone"></div>
       </div>
       <div class="f"><label for="event">What is the event? <span class="req">*</span></label><input id="event" name="event" required placeholder="e.g. 30th birthday, baby shower, product launch" data-label="Event"></div>
@@ -355,7 +355,14 @@
 <div class="done" id="done" hidden tabindex="-1">
   <h2>Thank you for your enquiry! 💗</h2>
   <p>Your request has been received. I'll review your details and get back to you with a personalised quote.</p>
-  <p>Please keep an eye on your inbox, including your junk folder.</p>
+  <div style="background:#EDE4F2;border-radius:14px;padding:14px 18px;margin:8px 0">
+    <p style="margin:0 0 6px"><b>So my reply reaches your inbox:</b></p>
+    <ul style="margin:0;padding-left:20px">
+      <li>My quote will come from <b>tinasbespoketreats@gmail.com</b>. Please add it to your contacts.</li>
+      <li>I've just sent you a confirmation email. <b>Reply to it</b> with a quick hello or any inspiration photos.</li>
+      <li>If you can't see it, check your junk or spam folder and mark it as <b>"Not junk"</b>.</li>
+    </ul>
+  </div>
   <p id="photoWarn" hidden style="color:#9B2D3E;font-weight:700"></p>
   <p style="font:400 34px/1.1 var(--script);color:var(--purple);margin-top:20px">I look forward to bringing your vision to life!</p>
   <p><a class="btn line" href="/">Back to home</a></p>
