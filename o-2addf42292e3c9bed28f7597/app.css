@@ -210,3 +210,12 @@ tfoot td{font-weight:800;border-top:2px solid var(--line);border-bottom:0}
 .mfig{text-align:right;font-weight:700;font-size:15px;white-space:nowrap}
 .mfig small{display:block;font-weight:400;color:var(--muted);font-size:12px}
 @media (max-width:440px){.mrow{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:2px}.mname{grid-column:1/-1;display:flex;gap:8px;align-items:baseline}.mname small{display:inline}.mfig{font-size:14.5px}}
+
+/* Money page: who still owes Tina */
+.owed .owedtot{font:400 24px/1.2 var(--display)}
+.owedlist{display:grid;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.owedrow{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer;background:var(--surface)}
+.owedrow:last-child{border-bottom:0}
+.owedrow:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.owedrow small{display:block;color:var(--muted);font-size:13px}
+.owedamt{font-weight:800;white-space:nowrap}

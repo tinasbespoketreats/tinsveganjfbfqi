@@ -762,7 +762,9 @@ function viewMoney() {
   const yrs = [...new Set([S.year, today().slice(0, 4), ...S.orders.map(o => (o.eventDate || '').slice(0, 4)), ...S.expenses.map(e => (e.date || '').slice(0, 4))].filter(Boolean))].sort();
   const rows = Array.from({length: 12}, (_, i) => { const ym = S.year + '-' + String(i + 1).padStart(2, '0'); return {ym, ...month(ym, S.orders, S.expenses)}; });
   const tot = k => rows.reduce((t, r) => t + r[k], 0), m = month(S.ym, S.orders, S.expenses), name = fmt(S.ym + '-15', {month: 'long', year: 'numeric'});
-  const mo = S.orders.filter(o => o.status !== 'Cancelled' && (o.eventDate || '').startsWith(S.ym)), ahead = paidAhead(S.orders, today());
+  const mo = S.orders.filter(o => o.status !== 'Cancelled' && (o.eventDate || '').startsWith(S.ym)), ahead = paidAhead(S.orders, today()),
+    owed = S.orders.filter(o => o.status !== 'Cancelled' && sums(o).outstanding > 0).sort((a, b) => (a.eventDate || '9').localeCompare(b.eventDate || '9')),
+    owedTot = owed.reduce((t, o) => t + sums(o).outstanding, 0), monthOwed = mo.reduce((t, o) => t + sums(o).outstanding, 0);
   const inMonth = S.expenses.filter(e => (e.date || '').startsWith(S.ym)).sort((a, b) => a.date.localeCompare(b.date));
   const ex = inMonth.filter(e => !e.source), oe = inMonth.filter(e => e.source);
   S.uc ||= ucDefault(today());
@@ -790,10 +792,13 @@ function viewMoney() {
   const srcRow = (n, inc, exp) => `<tr><td>${esc(n)}</td><td>${gbp(inc)}</td><td>${gbp(exp)}</td><td class="${inc - exp < 0 ? 'neg' : ''}">${gbp(inc - exp)}</td></tr>`;
   app.innerHTML = `${dataNote()}<div class="row between"><h2>${esc(name)}</h2><div class="row"><select id="yr" aria-label="Year" style="width:auto">${yrs.map(y => `<option ${y === S.year ? 'selected' : ''}>${y}</option>`).join('')}</select>${S.downloads ? '<button id="csvO">Save orders (CSV)</button><button id="csvE">Save earnings and expenses (CSV)</button>' : ''}</div></div>
   <div class="stats mstats">
-    <div class="stat"><b>${gbp(m.income)}</b><span>Income from ${m.orders} order${m.orders === 1 ? '' : 's'} made this month${m.otherIncome ? `, plus ${gbp(m.otherIncome)} other earnings` : ''}</span></div>
+    <div class="stat"><b>${gbp(m.income)}</b><span>Income from ${m.orders} order${m.orders === 1 ? '' : 's'} made this month${m.otherIncome ? `, plus ${gbp(m.otherIncome)} other earnings` : ''}${monthOwed ? `. <b class="neg">${gbp(monthOwed)} of this not paid yet</b>` : ''}</span></div>
     <div class="stat"><b>${gbp(m.expenses)}</b><span>Expenses: ${gbp(m.orderCosts + m.otherCosts)} on orders, ${gbp(m.other)} stock and business</span></div>
     <div class="stat mprofit ${m.profit < 0 ? 'loss' : 'gain'}"><b>${gbp(m.profit)}</b><span>${m.profit < 0 ? 'Loss' : 'Profit'} for ${esc(fmt(S.ym + '-15', {month: 'long'}))}</span></div>
   </div>
+  <section class="card owed"><div class="row between"><h3 style="margin:0">Still to be paid to you</h3><b class="owedtot">${gbp(owedTot)}</b></div>
+  ${owed.length ? `<div class="owedlist">${owed.map(o => { const late = o.eventDate && o.eventDate < today(); return `<button type="button" class="owedrow" data-open="${esc(o.id)}"><span><b>${esc(o.customerName || 'Customer')}</b><small>${o.eventDate ? (late ? 'Event was ' : 'Event ') + fmt(o.eventDate, {day: 'numeric', month: 'short'}) : 'No event date'}${late ? ' · <span class="neg">overdue</span>' : ''}</small></span><span class="owedamt ${late ? 'neg' : ''}">${gbp(sums(o).outstanding)}</span></button>`; }).join('')}</div><p class="small muted">Tap a name to open the order. When they pay, press "Mark balance as paid".</p>` : '<div class="empty">Nobody owes you anything. Every order is paid.</div>'}
+  </section>
   ${ahead.total ? `<p class="notice"><span><b>${gbp(ahead.total)} paid, not made yet</b> for ${ahead.n} upcoming order${ahead.n === 1 ? '' : 's'}. It's already in your bank, but it counts in the month the biscuits go out. Keep it for those orders' ingredients and packaging.</span></p>` : ''}
   <p class="small muted">Each order counts in the month of its event, even if the customer paid earlier. Costs you type into an order count with that order. Everything in the Expenses section counts on the date you paid it. Orders added before 7 Dec 2026 have their costs in the Expenses section, so they aren't counted twice. Money received this month: ${gbp(m.received)}.</p>
   <p class="small"><a href="#ucBox" id="ucJump">See my 15th to 14th totals ↓</a></p>
