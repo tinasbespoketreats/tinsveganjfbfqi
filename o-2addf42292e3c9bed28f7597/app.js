@@ -782,9 +782,10 @@ function viewMoney() {
       <h4 style="margin:0">Money in</h4>${ucRows(uc.moneyIn, 'No money recorded as received in these dates.')}
       ${uc.moneyIn.some(r => r.guessed) ? '<p class="small muted">* No deposit date was entered, so the date the order was added is used. Add the real date in the order if it was different.</p>' : ''}
       <h4 style="margin:0">Expenses paid</h4>${ucRows(uc.moneyOut, 'No expenses in these dates.', true)}
+      ${uc.moneyOut.some(r => r.guessed) ? '<p class="small muted">* Costs typed into an order are counted on its make day. Check the real dates against your receipts.</p>' : ''}
     </div></details>
     ${uc.totalOwed ? `<p class="notice"><span><b>${gbp(uc.totalOwed)} still owed</b> on orders in these dates (${uc.owed.map(r => esc(r.what)).join(', ')}). It's not counted until it's paid. If it has been paid, tick "balance paid" in the order with the date it came in.</span></p>` : ''}
-    ${uc.estCosts ? `<p class="small muted">Not counted: ${gbp(uc.estCosts)} of costs typed into orders. Universal Credit uses what you actually paid, so log real receipts as expenses instead.</p>` : ''}
+    ${uc.estCosts ? `<p class="small muted">Not counted again: ${gbp(uc.estCosts)} of costs typed into orders before 7 Dec 2026, because those are already in your Expenses section.</p>` : ''}
   </div></details>`;
   const srcRow = (n, inc, exp) => `<tr><td>${esc(n)}</td><td>${gbp(inc)}</td><td>${gbp(exp)}</td><td class="${inc - exp < 0 ? 'neg' : ''}">${gbp(inc - exp)}</td></tr>`;
   app.innerHTML = `${dataNote()}<div class="row between"><h2>${esc(name)}</h2><div class="row"><select id="yr" aria-label="Year" style="width:auto">${yrs.map(y => `<option ${y === S.year ? 'selected' : ''}>${y}</option>`).join('')}</select>${S.downloads ? '<button id="csvO">Save orders (CSV)</button><button id="csvE">Save earnings and expenses (CSV)</button>' : ''}</div></div>
@@ -794,7 +795,7 @@ function viewMoney() {
     <div class="stat mprofit ${m.profit < 0 ? 'loss' : 'gain'}"><b>${gbp(m.profit)}</b><span>${m.profit < 0 ? 'Loss' : 'Profit'} for ${esc(fmt(S.ym + '-15', {month: 'long'}))}</span></div>
   </div>
   ${ahead.total ? `<p class="notice"><span><b>${gbp(ahead.total)} paid, not made yet</b> for ${ahead.n} upcoming order${ahead.n === 1 ? '' : 's'}. It's already in your bank, but it counts in the month the biscuits go out. Keep it for those orders' ingredients and packaging.</span></p>` : ''}
-  <p class="small muted">Each order counts in the month of its event, even if the customer paid earlier. Expenses count on the date you paid them. Money received this month: ${gbp(m.received)}.</p>
+  <p class="small muted">Each order counts in the month of its event, even if the customer paid earlier. Costs you type into an order count with that order. Everything in the Expenses section counts on the date you paid it. Orders added before 7 Dec 2026 have their costs in the Expenses section, so they aren't counted twice. Money received this month: ${gbp(m.received)}.</p>
   <p class="small"><a href="#ucBox" id="ucJump">See my 15th to 14th totals ↓</a></p>
   <section class="stack"><h3>Where your money came from in ${esc(name)}</h3><div class="scroll"><table><thead><tr><th>Source</th><th>Income</th><th>Expenses</th><th>Profit</th></tr></thead><tbody>
   ${srcRow('Customer orders', m.orderIncome, m.orderCosts)}${Object.entries(m.sources).map(([n, v]) => srcRow(n, v.income, v.expenses)).join('')}${srcRow('Business expenses', 0, m.other)}
@@ -811,7 +812,7 @@ function viewMoney() {
   ${rows.filter(r => r.orders || r.income || r.expenses || r.ym === S.ym).map(r => `<button type="button" class="mrow pick ${r.ym === S.ym ? 'sel' : ''}" data-ym="${r.ym}"><span class="mname">${fmt(r.ym + '-15', {month: 'long'})} <small>${r.orders} order${r.orders === 1 ? '' : 's'}</small></span><span class="mfig"><small>In</small>${gbp(r.income)}</span><span class="mfig"><small>Out</small>${gbp(r.expenses)}</span><span class="mfig ${r.profit < 0 ? 'neg' : 'pos'}"><small>${r.profit < 0 ? 'Loss' : 'Profit'}</small>${gbp(r.profit)}</span></button>`).join('')}
   <div class="mrow myear"><span class="mname">${esc(S.year)} total <small>${tot('orders')} orders</small></span><span class="mfig"><small>In</small>${gbp(tot('income'))}</span><span class="mfig"><small>Out</small>${gbp(tot('expenses'))}</span><span class="mfig ${tot('profit') < 0 ? 'neg' : 'pos'}"><small>${tot('profit') < 0 ? 'Loss' : 'Profit'}</small>${gbp(tot('profit'))}</span></div>
   </div></section>
-  <section class="card"><h3>Add a business expense</h3><p class="small muted">For costs that aren't tied to one order, such as bulk ingredients, equipment or adverts.</p>
+  <section class="card"><h3>Add a business expense</h3><p class="small muted">For costs that aren't tied to one order, such as bulk ingredients, equipment or adverts. Costs for one order go in that order instead, so they aren't counted twice.</p>
   <form id="ef" novalidate style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end">
     ${field('exDate', today(), 'Date', 'date')}
     <div class="f"><label for="exCat">Type</label><select id="exCat">${catOpts()}</select></div>

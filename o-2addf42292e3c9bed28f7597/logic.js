@@ -34,12 +34,16 @@ function jobs(o) {
   if (s.outstanding > 0 && dueDate(o)) out.push({date: dueDate(o), kind: 'pay', label: gbp(s.outstanding) + ' due', o});
   return out;
 }
+// Before 7 Dec 2026 Tina typed order costs into the order AND the Expenses section, so those orders' costs are already counted there.
+// From then on, order-specific costs go only in the order, so they count from the order itself.
+const COSTS_FROM = '2026-12-07';
+const ownCosts = o => (o.createdAt || '').slice(0, 10) >= COSTS_FROM;
 function month(ym, orders, expenses) {
   const r = {orderIncome: 0, delivery: 0, orderCosts: 0, other: 0, otherIncome: 0, otherCosts: 0, received: 0, orders: 0, sources: {}};
   SOURCES.forEach(s => r.sources[s] = {income: 0, expenses: 0});
   for (const o of orders) {
     const s = sums(o);
-    if (o.status !== 'Cancelled' && (o.eventDate || '').startsWith(ym)) { r.orderIncome += s.income; r.delivery += s.delivery; r.orderCosts += s.costs; r.orders++; }
+    if (o.status !== 'Cancelled' && (o.eventDate || '').startsWith(ym)) { r.orderIncome += s.income; r.delivery += s.delivery; if (ownCosts(o)) r.orderCosts += s.costs; r.orders++; }
     if ((o.depositDate || (o.createdAt || '').slice(0, 10)).startsWith(ym)) r.received += Math.min(s.deposit, o.status === 'Cancelled' ? s.deposit : s.income);
     if (o.balancePaid && (o.balancePaidDate || '').startsWith(ym)) r.received += Math.max(0, s.income - s.deposit);
   }
@@ -86,7 +90,10 @@ function ucPeriod(from, to, orders, expenses) {
     if (dep > 0 && inP(depDate)) moneyIn.push({date: depDate, what: `${who}: deposit`, amount: dep, guessed: !o.depositDate});
     const bal = Math.max(0, s.income - s.deposit);
     if (o.balancePaid && bal > 0 && inP(o.balancePaidDate)) moneyIn.push({date: o.balancePaidDate, what: `${who}: balance`, amount: bal});
-    if (o.status !== 'Cancelled' && inP(o.eventDate)) { estCosts += s.costs; if (s.outstanding > 0) owed.push({date: o.eventDate, what: who, amount: s.outstanding}); }
+    // New-style orders keep their costs only in the order: count them on the make day (or event day if there isn't one).
+    const costDay = o.makeDate || o.eventDate;
+    if (o.status !== 'Cancelled' && ownCosts(o) && s.costs > 0 && inP(costDay)) moneyOut.push({date: costDay, what: `${who}: order costs`, amount: s.costs, where: 'Order costs', guessed: true});
+    if (o.status !== 'Cancelled' && !ownCosts(o) && inP(o.eventDate)) { estCosts += s.costs; if (s.outstanding > 0) owed.push({date: o.eventDate, what: who, amount: s.outstanding}); }
   }
   for (const e of expenses) {
     if (!inP(e.date)) continue;
