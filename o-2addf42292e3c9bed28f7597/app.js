@@ -1070,8 +1070,8 @@ const STRIPE_FROM = Date.parse('2026-11-01T00:00:00Z');
 // Dates for each product sold on the website. Tina sets these in the order book (Calendar page → Website orders).
 // A rule matches when the Stripe product name contains its words, so one rule can cover a whole range.
 const DEFAULT_RULES = [
-  {match: 'Christmas', make: '2026-12-13', post: '2026-12-15', collect: '2026-12-18', collectTime: '1pm to 7pm'},
-  {match: 'Santa', make: '2026-12-13', post: '2026-12-15', collect: '2026-12-18', collectTime: '1pm to 7pm'}
+  {match: 'Christmas', make: '2026-12-14', post: '2026-12-15', collect: '2026-12-18', collectTime: '1pm to 7pm'},
+  {match: 'Santa', make: '2026-12-14', post: '2026-12-15', collect: '2026-12-18', collectTime: '1pm to 7pm'}
 ];
 // Stripe's fee for a standard UK card: 1.5% + 20p (Stripe UK pricing). Premium and non-UK cards cost a little more;
 // the amount can be corrected in the order, and it is then kept.
@@ -1102,6 +1102,14 @@ async function importStripeNow() {
     const d = await calPost(S.cal, {action: 'stripe', since: STRIPE_FROM});
     const have = new Set(S.orders.map(o => o.stripeId).filter(Boolean)), added = [];
     let fixed = 0;
+    // Keep website orders on their product's current dates (unless Tina changed that order's dates by hand).
+    const moved = [];
+    for (const o of S.orders.filter(o => o.stripeId && o.datesFromRule && !o.handedOver)) {
+      const nd = ruleDates(o, ruleFor(o.product), ''), {id, ...d} = o;
+      if (!(nd.postDate || nd.collectionDate)) continue;
+      if (nd.makeDate === (o.makeDate || '') && nd.postDate === (o.postDate || '') && nd.collectionDate === (o.collectionDate || '') && nd.collectionTime === (o.collectionTime || '')) continue;
+      await TB.put('orders', id, {...d, ...nd, updatedAt: new Date().toISOString()}); moved.push(id); fixed++;
+    }
     // Website orders brought in before Stripe fees were added get their fee now (once).
     for (const o of S.orders.filter(o => o.stripeId && !o.stripeFee)) {
       const {id, ...d} = o, total = (parseFloat(o.price) || 0) + (parseFloat(o.deliveryFee) || 0);
@@ -1125,6 +1133,7 @@ async function importStripeNow() {
       added.push(o);
     }
     if (fixed && !added.length) await load();
+    if (moved.length) calSync(S.orders.filter(o => moved.includes(o.id)));
     if (added.length) { await load(); calSync(S.orders.filter(o => added.some(a => a.stripeId === o.stripeId))); toast(added.length + ' new website order' + (added.length > 1 ? 's' : '') + ' added from Stripe' + (added.some(o => o.needsDates) ? '. One needs dates: see Calendar → Website orders' : '')); }
     S.stripeMsg = {ok: true, at: Date.now(), found: (d.sessions || []).length, added: added.length};
   } catch (e) { S.stripeMsg = {ok: false, at: Date.now(), error: e.message}; /* no Stripe key yet, or offline: try again next time */ }
