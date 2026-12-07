@@ -1132,9 +1132,8 @@ async function importStripeNow() {
       await TB.put('orders', await stripeUuid(x.id), o);
       added.push(o);
     }
-    if (fixed && !added.length) await load();
-    if (moved.length) calSync(S.orders.filter(o => moved.includes(o.id)));
-    if (added.length) { await load(); calSync(S.orders.filter(o => added.some(a => a.stripeId === o.stripeId))); toast(added.length + ' new website order' + (added.length > 1 ? 's' : '') + ' added from Stripe' + (added.some(o => o.needsDates) ? '. One needs dates: see Calendar → Website orders' : '')); }
+    if (fixed && !added.length) { await load(); if (moved.length) calSync(S.orders.filter(o => moved.includes(o.id))); }
+    if (added.length) { await load(); if (moved.length) calSync(S.orders.filter(o => moved.includes(o.id))); calSync(S.orders.filter(o => added.some(a => a.stripeId === o.stripeId))); toast(added.length + ' new website order' + (added.length > 1 ? 's' : '') + ' added from Stripe' + (added.some(o => o.needsDates) ? '. One needs dates: see Calendar → Website orders' : '')); }
     S.stripeMsg = {ok: true, at: Date.now(), found: (d.sessions || []).length, added: added.length};
   } catch (e) { S.stripeMsg = {ok: false, at: Date.now(), error: e.message}; /* no Stripe key yet, or offline: try again next time */ }
   finally { stripeBusy = false; }
