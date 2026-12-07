@@ -39,11 +39,16 @@ function jobs(o) {
 const COSTS_FROM = '2026-12-07';
 const ownCosts = o => (o.createdAt || '').slice(0, 10) >= COSTS_FROM;
 function month(ym, orders, expenses) {
-  const r = {orderIncome: 0, delivery: 0, orderCosts: 0, other: 0, otherIncome: 0, otherCosts: 0, received: 0, orders: 0, sources: {}};
+  const r = {orderIncome: 0, delivery: 0, orderCosts: 0, other: 0, otherIncome: 0, otherCosts: 0, received: 0, orders: 0, webOrders: 0, sources: {}};
   SOURCES.forEach(s => r.sources[s] = {income: 0, expenses: 0});
   for (const o of orders) {
     const s = sums(o);
-    if (o.status !== 'Cancelled' && (o.eventDate || '').startsWith(ym)) { r.orderIncome += s.income; r.delivery += s.delivery; if (ownCosts(o)) r.orderCosts += s.costs; r.orders++; }
+    // Website (Stripe) orders count as Website income, in the month they go out.
+    const web = o.stripeId || o.source === 'Website (Stripe)';
+    if (o.status !== 'Cancelled' && (o.eventDate || '').startsWith(ym)) {
+      if (web) { const w = r.sources['Website income']; w.income += s.income; r.otherIncome += s.income; r.webOrders++; if (ownCosts(o)) { w.expenses += s.costs; r.otherCosts += s.costs; } }
+      else { r.orderIncome += s.income; r.delivery += s.delivery; if (ownCosts(o)) r.orderCosts += s.costs; r.orders++; }
+    }
     if ((o.depositDate || (o.createdAt || '').slice(0, 10)).startsWith(ym)) r.received += Math.min(s.deposit, o.status === 'Cancelled' ? s.deposit : s.income);
     if (o.balancePaid && (o.balancePaidDate || '').startsWith(ym)) r.received += Math.max(0, s.income - s.deposit);
   }

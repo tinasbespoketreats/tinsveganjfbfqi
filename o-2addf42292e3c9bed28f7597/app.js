@@ -14,6 +14,7 @@ const CAL_SCRIPT = "// Tina's Order Book -> Google Calendar and Gmail. Paste all
 const today = () => iso(new Date());
 S.ym = today().slice(0, 7); S.year = today().slice(0, 4);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const isWeb = o => !!(o && (o.stripeId || o.source === 'Website (Stripe)')), WEB_PILL = '<span class="pill web">Website order</span>';
 const fmt = (s, o = {day: 'numeric', month: 'short', year: 'numeric'}) => s ? new Date(s + 'T12:00:00').toLocaleDateString('en-GB', o) : '';
 const toast = m => { const t = document.getElementById('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3200); };
 const what = o => o.product ? o.product : o.orderType === 'sample' ? 'Sample box (' + (o.biscuitQty || PRICING.sample.qty) + ' biscuits)' : [o.biscuits && (o.biscuitQty || '?') + ' biscuits', o.cupcakes && (o.cupcakeQty || '?') + ' cupcakes'].filter(Boolean).join(' + ') || 'Items not set';
@@ -67,7 +68,7 @@ function viewHome() {
   const m = month(t.slice(0, 7), S.orders, S.expenses);
   const noMake = S.orders.filter(o => !['Cancelled', 'Completed'].includes(o.status) && !o.makeDate);
   const days = {}; soon.forEach(j => (days[j.date] ||= []).push(j));
-  const job = j => `<button class="job" data-open="${esc(j.o.id)}"><span class="pill ${j.kind}">${esc(j.label)}</span><strong>${esc(j.o.customerName)}</strong><span class="muted">${esc(what(j.o))}${j.time ? ' at ' + esc(j.time) : ''}</span>${j.o.example ? '<span class="pill">Example</span>' : ''}${j.o.allergies ? `<span class="allergy small">Allergy: ${esc(j.o.allergies)}</span>` : ''}</button>`;
+  const job = j => `<button class="job" data-open="${esc(j.o.id)}"><span class="pill ${j.kind}">${esc(j.label)}</span><strong>${esc(j.o.customerName)}</strong><span class="muted">${esc(what(j.o))}${j.time ? ' at ' + esc(j.time) : ''}</span>${j.o.example ? '<span class="pill">Example</span>' : ''}${isWeb(j.o) ? WEB_PILL : ''}${j.o.allergies ? `<span class="allergy small">Allergy: ${esc(j.o.allergies)}</span>` : ''}</button>`;
   app.innerHTML = `${dataNote()}${calNote()}
   <div class="stats">
     <div class="stat"><b>${all.filter(j => j.date >= t && j.date <= week && j.kind !== 'event').length}</b><span>Jobs in the next 7 days</span></div>
@@ -90,7 +91,7 @@ function viewOrders() {
   app.innerHTML = `${dataNote()}<div class="row between"><h2>Orders</h2><a class="btn" href="#new-order">Add an order</a></div>
   <div class="row"><input type="search" id="q" aria-label="Search orders" placeholder="Search name, theme, colour…" value="${esc(S.q)}" style="flex:1 1 200px">
   <select id="fs" aria-label="Show" style="flex:0 1 170px">${['Active', ...STATUSES, 'All'].map(s => `<option ${s === S.status ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
-  <div class="stack" id="list">${list.length ? list.map(o => { const s = sums(o); return `<button class="docket" data-open="${esc(o.id)}">${dateTab(o.eventDate)}<div style="min-width:0"><strong>${esc(o.customerName)}</strong> ${o.example ? '<span class="pill">Example</span>' : ''}<div class="muted small">${esc(what(o))} · ${esc({delivery: 'Hand delivery', post: 'Postage', collection: 'Collection'}[o.fulfilment] || 'Delivery not set')}</div>${o.allergies ? `<div class="allergy small">Allergy: ${esc(o.allergies)}</div>` : ''}</div><div class="sum"><strong>${gbp(s.income)}</strong><br>${s.outstanding ? `<span class="pill pay">${gbp(s.outstanding)} to pay</span>` : '<span class="pill done">Paid</span>'}</div></button>`; }).join('') : `<div class="empty">No orders match. Try "All" or add a new order.</div>`}</div>`;
+  <div class="stack" id="list">${list.length ? list.map(o => { const s = sums(o); return `<button class="docket" data-open="${esc(o.id)}">${dateTab(o.eventDate)}<div style="min-width:0"><strong>${esc(o.customerName)}</strong> ${o.example ? '<span class="pill">Example</span>' : ''}${isWeb(o) ? WEB_PILL : ''}<div class="muted small">${esc(what(o))} · ${esc({delivery: 'Hand delivery', post: 'Postage', collection: 'Collection'}[o.fulfilment] || 'Delivery not set')}</div>${o.allergies ? `<div class="allergy small">Allergy: ${esc(o.allergies)}</div>` : ''}</div><div class="sum"><strong>${gbp(s.income)}</strong><br>${s.outstanding ? `<span class="pill pay">${gbp(s.outstanding)} to pay</span>` : '<span class="pill done">Paid</span>'}</div></button>`; }).join('') : `<div class="empty">No orders match. Try "All" or add a new order.</div>`}</div>`;
 }
 
 function viewOrder() {
@@ -99,8 +100,9 @@ function viewOrder() {
   const s = sums(o), h = handover(o), note = [what(o), o.details, o.colourScheme && 'Colours: ' + o.colourScheme, o.allergies && 'ALLERGIES: ' + o.allergies, o.phone && 'Phone: ' + o.phone].filter(Boolean).join('\n');
   const cal = [o.makeDate && ['Make day', calUrl('🍪 Make: ' + o.customerName + ' (' + what(o) + ')', note, o.makeDate)], oldPostDate(o) && ['Post day', calUrl('Post: ' + o.customerName + ' (' + what(o) + ')', note, o.postDate)], h.date && [h.label === 'Post' ? 'Post day' : h.label, calUrl(h.label + ': ' + o.customerName, note + (o.deliveryAddress ? '\nAddress: ' + o.deliveryAddress : ''), h.date, h.time)], s.outstanding && dueDate(o) && ['Payment due', calUrl('Payment due ' + gbp(s.outstanding) + ': ' + o.customerName, note, dueDate(o))]].filter(Boolean);
   const item = (k, v) => v ? `<div><h3>${k}</h3>${esc(v)}</div>` : '';
-  app.innerHTML = `<div class="row between"><div><h2>${esc(o.customerName)}</h2><span class="muted">${esc(what(o))} for ${fmt(o.eventDate) || 'date not set'}</span></div>
+  app.innerHTML = `<div class="row between"><div><h2>${esc(o.customerName)} ${isWeb(o) ? WEB_PILL : ''}</h2><span class="muted">${esc(what(o))} for ${fmt(o.eventDate) || 'date not set'}</span></div>
   <div class="row"><label class="lab" for="st">Status</label><select id="st" style="width:auto">${STATUSES.map(x => `<option ${x === o.status ? 'selected' : ''}>${x}</option>`).join('')}</select></div></div>
+  ${isWeb(o) ? `<div class="notice web"><span><b>Website order.</b> Bought and paid on your website through Stripe${o.balancePaidDate ? ' on ' + fmt(o.balancePaidDate) : ''}. It counts as <b>Website income</b> on the Money page.${o.needsDates ? ' <b>No dates yet:</b> add them for this product on the <a href="#calendar">Calendar</a> page.' : ''}</span></div>` : ''}
   ${o.status !== 'Cancelled' ? `<section class="card progress"><h3>Progress</h3>
     <label class="tick bigtick"><input type="checkbox" id="pMade" ${o.made ? 'checked' : ''}><span><b>Order made</b><span class="hint">Takes the make day off your to-do list. The ${h.label === 'Post' ? 'post day' : h.label === 'Deliver' ? 'delivery' : 'collection'} stays on until you tick it below.</span></span></label>
     <label class="tick bigtick"><input type="checkbox" id="pDone" ${o.handedOver || o.status === 'Completed' ? 'checked' : ''}><span><b>${h.label === 'Post' ? 'Posted' : h.label === 'Deliver' ? 'Delivered' : 'Collected'}</b><span class="hint">Ticking this marks the whole order as Completed.</span></span></label>
@@ -796,7 +798,7 @@ function viewMoney() {
   const srcRow = (n, inc, exp) => `<tr><td>${esc(n)}</td><td>${gbp(inc)}</td><td>${gbp(exp)}</td><td class="${inc - exp < 0 ? 'neg' : ''}">${gbp(inc - exp)}</td></tr>`;
   app.innerHTML = `${dataNote()}<div class="row between"><h2>${esc(name)}</h2><div class="row"><select id="yr" aria-label="Year" style="width:auto">${yrs.map(y => `<option ${y === S.year ? 'selected' : ''}>${y}</option>`).join('')}</select>${S.downloads ? '<button id="csvO">Save orders (CSV)</button><button id="csvE">Save earnings and expenses (CSV)</button>' : ''}</div></div>
   <div class="stats mstats">
-    <div class="stat"><b>${gbp(m.income)}</b><span>Income from ${m.orders} order${m.orders === 1 ? '' : 's'} made this month${m.otherIncome ? `, plus ${gbp(m.otherIncome)} other earnings` : ''}${monthOwed ? `. <a href="#owedBox" class="jumpOwed neg"><b>${gbp(monthOwed)} of this not paid yet ›</b></a>` : ''}</span></div>
+    <div class="stat"><b>${gbp(m.income)}</b><span>Income from ${m.orders} order${m.orders === 1 ? '' : 's'} made this month${m.sources['Website income'].income ? `, plus ${gbp(m.sources['Website income'].income)} website income` : ''}${m.otherIncome - m.sources['Website income'].income ? `, plus ${gbp(m.otherIncome - m.sources['Website income'].income)} other earnings` : ''}${monthOwed ? `. <a href="#owedBox" class="jumpOwed neg"><b>${gbp(monthOwed)} of this not paid yet ›</b></a>` : ''}</span></div>
     <div class="stat"><b>${gbp(m.expenses)}</b><span>Expenses: ${gbp(m.orderCosts + m.otherCosts)} on orders, ${gbp(m.other)} stock and business</span></div>
     <div class="stat mprofit ${m.profit < 0 ? 'loss' : 'gain'}"><b>${gbp(m.profit)}</b><span>${m.profit < 0 ? 'Loss' : 'Profit'} for ${esc(fmt(S.ym + '-15', {month: 'long'}))}</span></div>
   </div>
