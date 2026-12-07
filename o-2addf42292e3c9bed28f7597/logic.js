@@ -53,6 +53,16 @@ function month(ym, orders, expenses) {
   r.income = r.orderIncome + r.otherIncome; r.expenses = r.orderCosts + r.otherCosts + r.other; r.profit = r.income - r.expenses;
   return r;
 }
+// Money already taken for orders that haven't happened yet: it belongs to the month the biscuits go out, not the month it was paid.
+function paidAhead(orders, todayIso) {
+  let total = 0, n = 0;
+  for (const o of orders) {
+    if (o.status === 'Cancelled' || !o.eventDate || o.eventDate <= todayIso) continue;
+    const s = sums(o), got = Math.min(s.income, s.deposit + (o.balancePaid ? Math.max(0, s.income - s.deposit) : 0));
+    if (got > 0) { total += got; n++; }
+  }
+  return {total, n};
+}
 /* ---------- Universal Credit assessment period: money actually in and out between two dates ---------- */
 // Period runs from the start day of one month to the day before it next month (15th to 14th by default).
 function ucDefault(todayIso, startDay = 15) {

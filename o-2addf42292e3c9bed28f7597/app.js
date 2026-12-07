@@ -762,7 +762,7 @@ function viewMoney() {
   const yrs = [...new Set([S.year, today().slice(0, 4), ...S.orders.map(o => (o.eventDate || '').slice(0, 4)), ...S.expenses.map(e => (e.date || '').slice(0, 4))].filter(Boolean))].sort();
   const rows = Array.from({length: 12}, (_, i) => { const ym = S.year + '-' + String(i + 1).padStart(2, '0'); return {ym, ...month(ym, S.orders, S.expenses)}; });
   const tot = k => rows.reduce((t, r) => t + r[k], 0), m = month(S.ym, S.orders, S.expenses), name = fmt(S.ym + '-15', {month: 'long', year: 'numeric'});
-  const mo = S.orders.filter(o => o.status !== 'Cancelled' && (o.eventDate || '').startsWith(S.ym));
+  const mo = S.orders.filter(o => o.status !== 'Cancelled' && (o.eventDate || '').startsWith(S.ym)), ahead = paidAhead(S.orders, today());
   const inMonth = S.expenses.filter(e => (e.date || '').startsWith(S.ym)).sort((a, b) => a.date.localeCompare(b.date));
   const ex = inMonth.filter(e => !e.source), oe = inMonth.filter(e => e.source);
   S.uc ||= ucDefault(today());
@@ -788,14 +788,14 @@ function viewMoney() {
   </div></details>`;
   const srcRow = (n, inc, exp) => `<tr><td>${esc(n)}</td><td>${gbp(inc)}</td><td>${gbp(exp)}</td><td class="${inc - exp < 0 ? 'neg' : ''}">${gbp(inc - exp)}</td></tr>`;
   app.innerHTML = `${dataNote()}<div class="row between"><h2>${esc(name)}</h2><div class="row"><select id="yr" aria-label="Year" style="width:auto">${yrs.map(y => `<option ${y === S.year ? 'selected' : ''}>${y}</option>`).join('')}</select>${S.downloads ? '<button id="csvO">Save orders (CSV)</button><button id="csvE">Save earnings and expenses (CSV)</button>' : ''}</div></div>
-  <div class="stats">
-    <div class="stat"><b>${gbp(m.income)}</b><span>Income: ${gbp(m.orderIncome)} customer orders, ${gbp(m.otherIncome)} other earnings</span></div>
-    <div class="stat"><b>${gbp(m.expenses)}</b><span>Expenses</span></div>
-    <div class="stat"><b class="${m.profit < 0 ? 'neg' : ''}">${gbp(m.profit)}</b><span>Profit</span></div>
-    <div class="stat"><b>${gbp(m.received)}</b><span>Money received this month</span></div>
+  <div class="stats mstats">
+    <div class="stat"><b>${gbp(m.income)}</b><span>Income from ${m.orders} order${m.orders === 1 ? '' : 's'} made this month${m.otherIncome ? `, plus ${gbp(m.otherIncome)} other earnings` : ''}</span></div>
+    <div class="stat"><b>${gbp(m.expenses)}</b><span>Expenses: ${gbp(m.orderCosts + m.otherCosts)} on orders, ${gbp(m.other)} stock and business</span></div>
+    <div class="stat mprofit ${m.profit < 0 ? 'loss' : 'gain'}"><b>${gbp(m.profit)}</b><span>${m.profit < 0 ? 'Loss' : 'Profit'} for ${esc(fmt(S.ym + '-15', {month: 'long'}))}</span></div>
   </div>
+  ${ahead.total ? `<p class="notice"><span><b>${gbp(ahead.total)} paid, not made yet</b> for ${ahead.n} upcoming order${ahead.n === 1 ? '' : 's'}. It's already in your bank, but it counts in the month the biscuits go out. Keep it for those orders' ingredients and packaging.</span></p>` : ''}
+  <p class="small muted">Each order counts in the month of its event, even if the customer paid earlier. Expenses count on the date you paid them. Money received this month: ${gbp(m.received)}.</p>
   <p class="small"><a href="#ucBox" id="ucJump">See my 15th to 14th totals ↓</a></p>
-  <p class="small muted">Orders count in the month of their event. Money received counts deposits and balances in the month they were paid, plus other earnings on the date you enter.</p>
   <section class="stack"><h3>Where your money came from in ${esc(name)}</h3><div class="scroll"><table><thead><tr><th>Source</th><th>Income</th><th>Expenses</th><th>Profit</th></tr></thead><tbody>
   ${srcRow('Customer orders', m.orderIncome, m.orderCosts)}${Object.entries(m.sources).map(([n, v]) => srcRow(n, v.income, v.expenses)).join('')}${srcRow('Business expenses', 0, m.other)}
   </tbody><tfoot><tr><td>Total</td><td>${gbp(m.income)}</td><td>${gbp(m.expenses)}</td><td class="${m.profit < 0 ? 'neg' : ''}">${gbp(m.profit)}</td></tr></tfoot></table></div></section>
@@ -807,9 +807,10 @@ function viewMoney() {
     ${field('oeItem', '', 'Details')}${moneyInput('oeAmt', '', 'Amount')}<button class="primary" type="submit">Add entry</button>
   </form><p class="err" id="oeErr" role="alert" hidden></p></section>
   <section class="stack"><h3>Other earnings in ${esc(name)}</h3>${oe.length ? `<div class="scroll"><table><thead><tr><th>Details</th><th>Where from</th><th>Type</th><th>Date</th><th>Amount</th><th></th></tr></thead><tbody>${oe.map(e => `<tr><td style="white-space:normal">${esc(e.item)}</td><td>${esc(e.source)}</td><td><span class="pill ${e.entryType === 'income' ? 'done' : 'pay'}">${e.entryType === 'income' ? 'Income' : 'Expense'}</span></td><td>${fmt(e.date, {day: 'numeric', month: 'short'})}</td><td>${gbp(P(e.amount))}</td><td><button class="link" data-delex="${esc(e.id)}">Remove</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nothing added this month. Use the form above to add your first entry.</div>'}</section>
-  <section class="stack"><h3>${esc(S.year)} by month</h3><div class="scroll"><table><thead><tr><th>Month</th><th>Orders</th><th>Income</th><th>Expenses</th><th>Profit</th><th>Received</th></tr></thead><tbody>
-  ${rows.map(r => `<tr class="pick ${r.ym === S.ym ? 'sel' : ''}" data-ym="${r.ym}" tabindex="0"><td>${fmt(r.ym + '-15', {month: 'short'})}</td><td>${r.orders}</td><td>${gbp(r.income)}</td><td>${gbp(r.expenses)}</td><td class="${r.profit < 0 ? 'neg' : ''}">${gbp(r.profit)}</td><td>${gbp(r.received)}</td></tr>`).join('')}
-  </tbody><tfoot><tr><td>Year</td><td>${tot('orders')}</td><td>${gbp(tot('income'))}</td><td>${gbp(tot('expenses'))}</td><td class="${tot('profit') < 0 ? 'neg' : ''}">${gbp(tot('profit'))}</td><td>${gbp(tot('received'))}</td></tr></tfoot></table></div></section>
+  <section class="stack"><h3>${esc(S.year)} month by month</h3><p class="small muted">Tap a month to see its details.</p><div class="months">
+  ${rows.filter(r => r.orders || r.income || r.expenses || r.ym === S.ym).map(r => `<button type="button" class="mrow pick ${r.ym === S.ym ? 'sel' : ''}" data-ym="${r.ym}"><span class="mname">${fmt(r.ym + '-15', {month: 'long'})} <small>${r.orders} order${r.orders === 1 ? '' : 's'}</small></span><span class="mfig"><small>In</small>${gbp(r.income)}</span><span class="mfig"><small>Out</small>${gbp(r.expenses)}</span><span class="mfig ${r.profit < 0 ? 'neg' : 'pos'}"><small>${r.profit < 0 ? 'Loss' : 'Profit'}</small>${gbp(r.profit)}</span></button>`).join('')}
+  <div class="mrow myear"><span class="mname">${esc(S.year)} total <small>${tot('orders')} orders</small></span><span class="mfig"><small>In</small>${gbp(tot('income'))}</span><span class="mfig"><small>Out</small>${gbp(tot('expenses'))}</span><span class="mfig ${tot('profit') < 0 ? 'neg' : 'pos'}"><small>${tot('profit') < 0 ? 'Loss' : 'Profit'}</small>${gbp(tot('profit'))}</span></div>
+  </div></section>
   <section class="card"><h3>Add a business expense</h3><p class="small muted">For costs that aren't tied to one order, such as bulk ingredients, equipment or adverts.</p>
   <form id="ef" novalidate style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end">
     ${field('exDate', today(), 'Date', 'date')}
