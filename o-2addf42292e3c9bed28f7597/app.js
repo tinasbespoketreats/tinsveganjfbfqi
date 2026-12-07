@@ -37,7 +37,7 @@ function render() {
   if (r === 'new-order' || r === 'edit' || r === 'delivery' || r === 'enquiry-new') return; // forms are drawn once by go()
   if (r === 'enquiries') return viewEnquiries();
   if (r.startsWith('enquiry/')) { const id = r.slice(8); if (S.enqOpen === id && S.enqTyping && app.querySelector('#eMsg')) return; S.enqOpen = id; return viewEnquiry(); }
-  if (r === 'calendar' && app.querySelector('#calPage')) return;
+  if (r === 'calendar' && app.querySelector('#calPage')?.dataset.on === (S.cal ? '1' : '0')) return;
   if (r === 'orders') viewOrders(); else if (r === 'calendar') viewCalendar(); else if (r === 'money') viewMoney(); else if (r === 'order') viewOrder(); else viewHome();
 }
 
@@ -585,7 +585,7 @@ function viewForm(o) {
   // Older orders kept the post date apart from delivery: show those as Postage.
   const ful = o.postDate && (!o.fulfilment || (o.fulfilment === 'delivery' && !o.deliveryDate && !o.deliveryTime)) ? 'post' : o.fulfilment;
   S.dirty = false;
-  app.innerHTML = `${dataNote().includes('bad') ? dataNote() : ''}<h2>${editing ? 'Edit ' + esc(o.customerName) : 'New order'}</h2>
+  app.innerHTML = `${dataNote().includes('bad') ? dataNote() : ''}<h2>${editing ? 'Edit ' + esc(o.customerName) : 'New order'} ${isWeb(o) ? WEB_PILL : ''}</h2>${isWeb(o) ? '<div class="notice web"><span><b>Website order</b>, paid online through Stripe. Changing its dates here keeps your dates for this order only.</span></div>' : ''}
   <form id="f" novalidate>
   <fieldset><legend>Type of order</legend>
     <div class="f full"><div class="choices"><label class="tick"><input type="radio" name="orderType" id="otOrder" value="order" ${o.orderType !== 'sample' ? 'checked' : ''}>Normal order</label><label class="tick"><input type="radio" name="orderType" id="otSample" value="sample" ${o.orderType === 'sample' ? 'checked' : ''}>Sample box only</label></div>
@@ -664,7 +664,7 @@ function viewForm(o) {
     if (d.fulfilment !== 'delivery') { d.deliveryDate = ''; d.deliveryTime = ''; d.deliveryLocation = ''; }
     if (!sendsOut(d)) d.deliveryFee = '';
     // Dates changed by hand on a website order stay as Tina set them, even if the product's dates change later.
-    if (o.stripeId && ((d.postDate || '') !== (o.postDate || '') || (d.collectionDate || '') !== (o.collectionDate || '') || (d.collectionTime || '') !== (o.collectionTime || ''))) d.datesFromRule = false;
+    if (o.stripeId && ((d.postDate || '') !== (o.postDate || '') || (d.collectionDate || '') !== (o.collectionDate || '') || (d.collectionTime || '') !== (o.collectionTime || '') || (d.makeDate || '') !== (o.makeDate || ''))) d.datesFromRule = false;
     if (o.needsDates && (d.postDate || d.collectionDate || d.deliveryDate || d.eventDate)) d.needsDates = false;
     delete d.paidDate; delete d.balanceDue; return d; };
   function sync() {
@@ -803,13 +803,13 @@ function viewMoney() {
     <div class="stat mprofit ${m.profit < 0 ? 'loss' : 'gain'}"><b>${gbp(m.profit)}</b><span>${m.profit < 0 ? 'Loss' : 'Profit'} for ${esc(fmt(S.ym + '-15', {month: 'long'}))}</span></div>
   </div>
   <section class="card owed" id="owedBox"><div class="row between"><h3 style="margin:0">Still to be paid to you</h3><b class="owedtot">${gbp(owedTot)}</b></div>
-  ${owed.length ? `<div class="owedlist">${owed.map(o => { const late = o.eventDate && o.eventDate < today(); return `<button type="button" class="owedrow" data-open="${esc(o.id)}" data-pay="1"><span><b>${esc(o.customerName || 'Customer')}</b><small>${o.eventDate ? (late ? 'Event was ' : 'Event ') + fmt(o.eventDate, {day: 'numeric', month: 'short'}) : 'No event date'}${late ? ' · <span class="neg">overdue</span>' : ''}</small></span><span class="owedamt ${late ? 'neg' : ''}">${gbp(sums(o).outstanding)}</span></button>`; }).join('')}</div><p class="small muted">Tap a name to open the order. When they pay, press "Mark balance as paid".</p>` : '<div class="empty">Nobody owes you anything. Every order is paid.</div>'}
+  ${owed.length ? `<div class="owedlist">${owed.map(o => { const late = o.eventDate && o.eventDate < today(); return `<button type="button" class="owedrow" data-open="${esc(o.id)}" data-pay="1"><span><b>${esc(o.customerName || 'Customer')}</b>${isWeb(o) ? ' ' + WEB_PILL : ''}<small>${o.eventDate ? (late ? 'Event was ' : 'Event ') + fmt(o.eventDate, {day: 'numeric', month: 'short'}) : 'No event date'}${late ? ' · <span class="neg">overdue</span>' : ''}</small></span><span class="owedamt ${late ? 'neg' : ''}">${gbp(sums(o).outstanding)}</span></button>`; }).join('')}</div><p class="small muted">Tap a name to open the order. When they pay, press "Mark balance as paid".</p>` : '<div class="empty">Nobody owes you anything. Every order is paid.</div>'}
   </section>
   ${ahead.total ? (() => { const g = {}; ahead.list.forEach(x => (g[x.o.eventDate.slice(0, 7)] ||= []).push(x)); const mn = ym => fmt(ym + '-15', {month: 'long'}), dm = d => fmt(d, {day: 'numeric', month: 'short'});
     return `<details class="notice ahead"><summary><b>${gbp(ahead.total)} paid, not made yet</b> for ${ahead.n} upcoming order${ahead.n === 1 ? '' : 's'}. Tap to see them.
     <span class="aheadmonths">${Object.entries(g).map(([ym, l]) => `<span><b>${gbp(l.reduce((t, x) => t + x.got, 0))}</b> counts in ${mn(ym)} (${l.length} order${l.length === 1 ? '' : 's'})</span>`).join('')}</span></summary>
     <p class="small" style="margin:8px 0">This money is already in your bank, but it only counts as income in the month you make and hand over the biscuits. Keep it for those orders' ingredients and packaging, and don't pay yourself from it yet.</p>
-    ${Object.entries(g).map(([ym, l]) => `<h4 class="aheadh">Making in ${mn(ym)}: counts in ${mn(ym)}'s income</h4><div class="owedlist">${l.map(({o, got}) => `<button type="button" class="owedrow" data-open="${esc(o.id)}"><span><b>${esc(o.customerName || 'Customer')}</b><small>${o.makeDate ? `Make ${dm(o.makeDate)} · ` : ''}Event ${dm(o.eventDate)}</small></span><span class="owedamt">${gbp(got)}</span></button>`).join('')}</div>`).join('')}</details>`; })() : ''}
+    ${Object.entries(g).map(([ym, l]) => `<h4 class="aheadh">Making in ${mn(ym)}: counts in ${mn(ym)}'s income</h4><div class="owedlist">${l.map(({o, got}) => `<button type="button" class="owedrow" data-open="${esc(o.id)}"><span><b>${esc(o.customerName || 'Customer')}</b>${isWeb(o) ? ' ' + WEB_PILL : ''}<small>${o.makeDate ? `Make ${dm(o.makeDate)} · ` : ''}Event ${dm(o.eventDate)}</small></span><span class="owedamt">${gbp(got)}</span></button>`).join('')}</div>`).join('')}</details>`; })() : ''}
   <p class="small muted">Each order counts in the month of its event, even if the customer paid earlier. Costs you type into an order count with that order. Everything in the Expenses section counts on the date you paid it. Orders added before 7 Dec 2026 have their costs in the Expenses section, so they aren't counted twice. Money received this month: ${gbp(m.received)}.</p>
   <p class="small"><a href="#ucBox" id="ucJump">See my 15th to 14th totals ↓</a></p>
   <section class="stack"><h3>Where your money came from in ${esc(name)}</h3><div class="scroll"><table><thead><tr><th>Source</th><th>Income</th><th>Expenses</th><th>Profit</th></tr></thead><tbody>
@@ -858,7 +858,7 @@ function viewMoney() {
     try { S.ym = date.slice(0, 7); S.year = date.slice(0, 4); await S.db.collection('expenses').add({date, item, amount, source: q('oeSrc').value, entryType: q('oeType').value, createdAt: new Date().toISOString()}); toast('Entry added'); }
     catch (x) { err.textContent = "That didn't save. Check your connection and try again."; err.hidden = false; } });
   const csv = async (name, head, rows) => { try { await S.downloads.save({filename: name, data: [head, ...rows].map(r => r.map(csvCell).join(',')).join('\n')}); toast('File saved'); } catch (e) { if (e?.code !== 'declined') toast("That file couldn't be saved here."); } };
-  app.querySelector('#csvO')?.addEventListener('click', () => csv('tinas-orders.csv', ['Event date', 'Customer', 'Email', 'Instagram', 'Phone', 'Status', 'Biscuits', 'Cupcakes', 'Details', 'Colours', 'Allergies', 'Dietary preference', 'Make date', 'Post date', 'Tracking number', 'Delivery or collection', 'Income', 'Expenses', 'Profit', 'Deposit', 'Outstanding'], S.orders.map(o => { const s = sums(o); return [o.eventDate, o.customerName, o.email, o.instagram, o.phone, o.status, o.biscuits ? o.biscuitQty : '', o.cupcakes ? o.cupcakeQty : '', o.details, o.colourScheme, o.allergies, o.dietary, o.makeDate, o.postDate, o.trackingNumber || '', o.fulfilment, s.income / 100, s.costs / 100, s.profit / 100, s.deposit / 100, s.outstanding / 100]; })));
+  app.querySelector('#csvO')?.addEventListener('click', () => csv('tinas-orders.csv', ['Event date', 'Customer', 'Email', 'Instagram', 'Phone', 'Status', 'Biscuits', 'Cupcakes', 'Details', 'Colours', 'Allergies', 'Dietary preference', 'Make date', 'Post date', 'Tracking number', 'Delivery or collection', 'Income', 'Expenses', 'Profit', 'Deposit', 'Outstanding', 'Website order'], S.orders.map(o => { const s = sums(o); return [o.eventDate, o.customerName, o.email, o.instagram, o.phone, o.status, o.biscuits ? o.biscuitQty : '', o.cupcakes ? o.cupcakeQty : '', o.details, o.colourScheme, o.allergies, o.dietary, o.makeDate, o.postDate, o.trackingNumber || '', o.fulfilment, s.income / 100, s.costs / 100, s.profit / 100, s.deposit / 100, s.outstanding / 100, isWeb(o) ? 'Yes' : '']; })));
   app.querySelector('#csvE')?.addEventListener('click', () => csv('tinas-earnings-and-expenses.csv', ['Date', 'What', 'Type', 'Where from', 'Income or expense', 'Amount'], S.expenses.map(e => [e.date, e.item, e.category, e.source || 'Business', e.entryType === 'income' ? 'Income' : 'Expense', e.amount])));
 }
 
@@ -891,7 +891,7 @@ function viewCalendar() {
   if (!S.calSecret) { let p = null; try { p = localStorage.getItem('tina-cal-secret'); } catch (e) {}
     S.calSecret = (S.cal && S.cal.secret) || p || newSecret(); try { localStorage.setItem('tina-cal-secret', S.calSecret); } catch (e) {} }
   const code = CAL_SCRIPT.replace('__SECRET__', S.calSecret), on = !!S.cal;
-  app.innerHTML = `<div id="calPage" class="stack">${dataNote().includes('bad') ? dataNote() : ''}<h2>Calendar and email</h2>
+  app.innerHTML = `<div id="calPage" data-on="${on ? 1 : 0}" class="stack">${dataNote().includes('bad') ? dataNote() : ''}<h2>Calendar and email</h2>
   ${on ? `<section class="card" id="mailCard"><h3>Sending emails</h3><p id="mailState" class="small">Checking whether your Google connection can send emails…</p>
     <div id="mailSteps" hidden><p class="small">Your connection needs one update so it can send emails and show your email conversations with each customer. Do this on a computer if you can.</p>
     <ol style="margin:0;padding-left:20px;display:grid;gap:6px" class="small">
@@ -1009,6 +1009,7 @@ function shopCard() {
   const waiting = [...new Set(S.orders.filter(o => o.stripeId && o.needsDates && !o.handedOver).map(o => o.product))];
   const row = (r, i) => `<div class="card stack shoprule" data-i="${i}" style="padding:12px">
     <div class="f"><label>Product name has the words</label><input type="text" class="rmatch" value="${esc(r.match || '')}" placeholder="e.g. Christmas"></div>
+    <div class="f"><label>Make day</label><input type="date" class="rmake" value="${esc(r.make || '')}"></div>
     <div class="f"><label>Posted orders go out on</label><input type="date" class="rpost" value="${esc(r.post || '')}"></div>
     <div class="f"><label>Collection day</label><input type="date" class="rcollect" value="${esc(r.collect || '')}"></div>
     <div class="f"><label>Collection time</label><input type="text" class="rtime" value="${esc(r.collectTime || '')}" placeholder="e.g. 1pm to 7pm"></div>
@@ -1027,7 +1028,7 @@ function shopCard() {
     <div class="row"><button type="button" id="stripeCheck">Check again</button></div></div>
     ${waiting.length ? `<div class="notice"><span><b>These need dates:</b> ${waiting.map(esc).join('; ')}. Add a product below with a word from its name, then save.</span></div>` : ''}
     <h4 style="margin:6px 0 0">Dates for each product</h4>
-    <p class="small muted">Each website order gets the dates of the product it matches, and goes into your calendar with its make day. Change a date here and orders not yet handed over move too.</p>
+    <p class="small muted">Each website order gets the dates of the product it matches, and goes into your calendar with its make day (2 days before it goes out, if you leave Make day empty). Change a date here and orders not yet handed over move too.</p>
     <div id="shopRules" class="stack">${(S.rules || []).map(row).join('')}</div>
     <div class="row"><button type="button" id="ruleAdd">Add a product</button><button type="button" class="primary" id="ruleSave">Save dates</button></div>
     <p class="small muted" id="ruleMsg" role="status"></p></section>`;
@@ -1039,9 +1040,9 @@ function wireShop(q) {
       if (ok) importStripe(); }
     catch (x) { st.textContent = "Google didn't answer. Try again in a moment."; } };
   q('stripeCheck')?.addEventListener('click', check); check();
-  const read = () => [...app.querySelectorAll('.shoprule')].map(c => ({match: c.querySelector('.rmatch').value.trim(), post: c.querySelector('.rpost').value,
+  const read = () => [...app.querySelectorAll('.shoprule')].map(c => ({match: c.querySelector('.rmatch').value.trim(), make: c.querySelector('.rmake').value, post: c.querySelector('.rpost').value,
     collect: c.querySelector('.rcollect').value, collectTime: c.querySelector('.rtime').value.trim()})).filter(r => r.match);
-  q('ruleAdd').onclick = () => { S.rules = [...read(), {match: '', post: '', collect: '', collectTime: ''}]; viewCalendar(); setTimeout(() => { const all = app.querySelectorAll('.rmatch'); all[all.length - 1]?.focus(); }, 0); };
+  q('ruleAdd').onclick = () => { S.rules = [...read(), {match: '', make: '', post: '', collect: '', collectTime: ''}]; viewCalendar(); setTimeout(() => { const all = app.querySelectorAll('.rmatch'); all[all.length - 1]?.focus(); }, 0); };
   app.querySelectorAll('.rdel').forEach(b => b.onclick = () => { b.closest('.shoprule').remove(); });
   q('ruleSave').onclick = async e => {
     e.target.disabled = true; q('ruleMsg').textContent = 'Saving…';
@@ -1050,7 +1051,7 @@ function wireShop(q) {
       const moved = [];
       for (const o of S.orders.filter(o => o.stripeId && o.datesFromRule && !o.handedOver)) {
         const nd = ruleDates(o, ruleFor(o.product), ''), {id, ...d} = o;
-        if (nd.postDate === (o.postDate || '') && nd.collectionDate === (o.collectionDate || '') && nd.collectionTime === (o.collectionTime || '')) continue;
+        if (nd.makeDate === (o.makeDate || '') && nd.postDate === (o.postDate || '') && nd.collectionDate === (o.collectionDate || '') && nd.collectionTime === (o.collectionTime || '')) continue;
         if (!(nd.postDate || nd.collectionDate) && (o.postDate || o.collectionDate) && !o.needsDates) continue;
         await TB.put('orders', id, {...d, ...nd, updatedAt: new Date().toISOString()}); moved.push(id);
       }
@@ -1067,8 +1068,8 @@ const STRIPE_FROM = Date.parse('2026-11-01T00:00:00Z');
 // Dates for each product sold on the website. Tina sets these in the order book (Calendar page → Website orders).
 // A rule matches when the Stripe product name contains its words, so one rule can cover a whole range.
 const DEFAULT_RULES = [
-  {match: 'Christmas', post: '2026-12-15', collect: '2026-12-18', collectTime: '1pm to 7pm'},
-  {match: 'Santa', post: '2026-12-15', collect: '2026-12-18', collectTime: '1pm to 7pm'}
+  {match: 'Christmas', make: '2026-12-13', post: '2026-12-15', collect: '2026-12-18', collectTime: '1pm to 7pm'},
+  {match: 'Santa', make: '2026-12-13', post: '2026-12-15', collect: '2026-12-18', collectTime: '1pm to 7pm'}
 ];
 const isPostage = n => /postage|royal mail|tracked 24|delivery|shipping/i.test(n || '');
 const ruleFor = name => (S.rules || []).find(r => r.match && String(name || '').toLowerCase().includes(r.match.trim().toLowerCase()));
@@ -1076,7 +1077,8 @@ const ruleFor = name => (S.rules || []).find(r => r.match && String(name || '').
 function ruleDates(o, rule, picked) {
   const post = o.fulfilment === 'post', r = rule || {};
   const pd = post ? r.post || picked || '' : '', cd = post ? '' : r.collect || picked || '';
-  return {postDate: pd, postTime: '', collectionDate: cd, collectionTime: post ? '' : r.collectTime || '', eventDate: pd || cd, needsDates: !(pd || cd), datesFromRule: true};
+  const md = (pd || cd) ? (r.make && r.make <= (pd || cd) ? r.make : addDays(pd || cd, -2)) : '';
+  return {makeDate: md, postDate: pd, postTime: '', collectionDate: cd, collectionTime: post ? '' : r.collectTime || '', eventDate: pd || cd, needsDates: !(pd || cd), datesFromRule: true};
 }
 let stripeBusy = false;
 // The same Stripe payment always gets the same order id, so an order can never be added twice.
