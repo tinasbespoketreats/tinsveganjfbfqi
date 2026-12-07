@@ -9,7 +9,7 @@ const UC_TYPE = {Ingredients: 'Goods and materials', Packaging: 'Goods and mater
 const DRAFT = 'tina-order-draft', EDIT_DRAFT = 'tina-order-edit-', ENQ_DRAFT = 'tina-enq-draft-', MAIL_OK = 'tina-mail-ok';
 const getDraft = k => { try { return JSON.parse(localStorage.getItem(k)) || null; } catch (e) { return null; } };
 const putDraft = (k, v) => { try { v ? localStorage.setItem(k, JSON.stringify(v)) : localStorage.removeItem(k); return true; } catch (e) { return false; } };
-const CAL_ID = '00000000-0000-4000-8000-0000000ca1e0', CAL_LAST = 'tina-cal-synced', PAY_ID = '00000000-0000-4000-8000-0000000a1d00';
+const CAL_ID = '00000000-0000-4000-8000-0000000ca1e0', CAL_LAST = 'tina-cal-synced', PAY_ID = '00000000-0000-4000-8000-0000000a1d00', SHOP_ID = '00000000-0000-4000-8000-000000005409';
 const CAL_SCRIPT = "// Tina's Order Book -> Google Calendar and Gmail. Paste all of this into your Apps Script project.\nconst SECRET = '__SECRET__';\nconst CAL_NAME = \"Tina's Orders\";\nconst TZ = 'Europe/London';\n\nfunction doGet() { return out_({ok: true, name: CAL_NAME, mail: true}); }\n\nfunction doPost(e) {\n  let body;\n  try { body = JSON.parse(e.postData.contents); } catch (x) { return out_({ok: false, error: 'bad request'}); }\n  if (body.secret !== SECRET) return out_({ok: false, error: 'wrong secret'});\n  if (body.action === 'ping') return out_({ok: true, mail: true, thread: true, emoji: true, inline: true, pics: true, fresh: true, stripe: true, stripeKey: !!PropertiesService.getScriptProperties().getProperty('STRIPE_KEY')});\n  if (body.action === 'mail') return mail_(body);\n  if (body.action === 'pic') return pic_(body);\n  if (body.action === 'stripe') return stripe_(body);\n  if (body.action === 'thread') return thread_(body);\n  const lock = LockService.getScriptLock();\n  lock.waitLock(60000);\n  try {\n    const cal = calendar_(), byOrder = {};\n    cal.getEvents(new Date(2020, 0, 1), new Date(2040, 0, 1)).forEach(function (ev) {\n      const id = ev.getTag('tbOrder');\n      if (id) (byOrder[id] = byOrder[id] || []).push(ev);\n    });\n    const seen = {};\n    let changed = 0;\n    (body.orders || []).forEach(function (o) {\n      seen[o.id] = true;\n      const old = byOrder[o.id] || [], events = o.events || [];\n      if (old.length === events.length && old.every(function (ev) { return ev.getTag('tbSig') === o.sig; })) return;\n      old.forEach(function (ev) { ev.deleteEvent(); });\n      events.forEach(function (x) {\n        const start = Utilities.parseDate(x.date + ' ' + x.time, TZ, 'yyyy-MM-dd HH:mm');\n        const ev = cal.createEvent(x.title, start, new Date(start.getTime() + x.mins * 60000), {description: x.details || '', location: x.location || ''});\n        ev.setTag('tbOrder', o.id); ev.setTag('tbSig', o.sig);\n        ev.removeAllReminders();\n        (x.reminders || []).forEach(function (m) { ev.addPopupReminder(m); });\n      });\n      changed++;\n    });\n    if (body.full) Object.keys(byOrder).forEach(function (id) {\n      if (!seen[id]) { byOrder[id].forEach(function (ev) { ev.deleteEvent(); }); changed++; }\n    });\n    return out_({ok: true, changed: changed});\n  } catch (x) {\n    return out_({ok: false, error: String(x && x.message || x)});\n  } finally {\n    lock.releaseLock();\n  }\n}\n\n// Paid Stripe orders (website payment links), so the order book can add them as orders.\n// Needs a Stripe restricted key with \"Checkout Sessions: Read\", saved in Project Settings > Script properties as STRIPE_KEY.\nfunction stripe_(b) {\n  const key = PropertiesService.getScriptProperties().getProperty('STRIPE_KEY');\n  if (!key) return out_({ok: false, error: 'no stripe key'});\n  const since = Math.floor((+b.since || Date.now() - 60 * 86400000) / 1000), out = [];\n  let after = '', more = true, pages = 0;\n  while (more && pages < 5) {\n    const r = UrlFetchApp.fetch('https://api.stripe.com/v1/checkout/sessions?limit=100&status=complete&created[gte]=' + since + '&expand[]=data.line_items' + (after ? '&starting_after=' + after : ''),\n      {headers: {Authorization: 'Bearer ' + key}, muteHttpExceptions: true});\n    const d = JSON.parse(r.getContentText());\n    if (r.getResponseCode() !== 200) return out_({ok: false, error: (d.error && d.error.message) || 'Stripe said no'});\n    (d.data || []).forEach(function (s) {\n      if (s.payment_status !== 'paid') return;\n      const c = s.customer_details || {}, ship = (s.collected_information && s.collected_information.shipping_details) || s.shipping_details || null;\n      const ad = ship && ship.address || {};\n      out.push({id: s.id, created: s.created * 1000, total: (s.amount_total || 0) / 100, shipping: ((s.shipping_cost && s.shipping_cost.amount_total) || 0) / 100,\n        name: c.name || (ship && ship.name) || '', email: c.email || '', phone: c.phone || '', link: s.payment_link || '',\n        address: ship ? [ship.name, ad.line1, ad.line2, ad.city, ad.postal_code].filter(Boolean).join(', ') : '',\n        items: ((s.line_items && s.line_items.data) || []).map(function (l) { return {name: l.description, qty: l.quantity, total: (l.amount_total || 0) / 100}; }),\n        fields: (s.custom_fields || []).map(function (f) { return {label: (f.label && f.label.custom) || f.key, value: (f.text && f.text.value) || (f.dropdown && f.dropdown.value) || (f.numeric && f.numeric.value) || ''}; })});\n    });\n    more = !!d.has_more; after = d.data && d.data.length ? d.data[d.data.length - 1].id : ''; pages++;\n  }\n  return out_({ok: true, sessions: out});\n}\n\nfunction calendar_() {\n  const found = CalendarApp.getCalendarsByName(CAL_NAME)[0];\n  return found || CalendarApp.createCalendar(CAL_NAME, {color: CalendarApp.Color.PINK, timeZone: TZ});\n}\n\n// Sends an email from your Gmail, with any pictures attached.\nfunction mail_(b) {\n  try {\n    const to = String(b.to || '').trim();\n    if (!/^[^\\s@,;]+@[^\\s@,;]+\\.[^\\s@,;]+$/.test(to)) return out_({ok: false, error: 'bad email address'});\n    const files = (b.attachments || []).slice(0, 8).map(function (f) {\n      return Utilities.newBlob(Utilities.base64Decode(f.data), f.type || 'image/jpeg', f.name || 'picture.jpg');\n    });\n    const raw = String(b.body || ''), text = raw.replace(/[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]/g, '');\n    // Pictures show inside the email itself (not just as attachments), so customers see them straight away in Gmail.\n    const inline = {}, imgs = files.map(function (blob, i) { inline['pic' + i] = blob; return '<p><img src=\"cid:pic' + i + '\" alt=\"Picture ' + (i + 1) + '\" style=\"max-width:100%;height:auto;border-radius:8px\"></p>'; }).join('');\n    const opts = {name: \"Tina's Bespoke Treats\", htmlBody: html_(raw) + imgs, inlineImages: inline};\n    let threaded = false;\n    try { const req = latestFrom_(to); if (req) { req.reply(text, opts); threaded = true; } } catch (x) {}\n    if (!threaded) GmailApp.sendEmail(to, String(b.subject || \"Tina's Bespoke Treats\").slice(0, 200), text, opts);\n    return out_({ok: true, sent: true, threaded: threaded});\n  } catch (x) {\n    return out_({ok: false, error: String(x && x.message || x)});\n  }\n}\n\n// Gmail mangles emojis in plain-text emails (they arrive as ��), so the email is also sent as HTML\n// with every emoji and special character written as a code Gmail always shows correctly.\nfunction html_(t) {\n  const s = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')\n    .replace(/[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]|[^\\x00-\\x7F]/g, function (c) { return '&#' + c.codePointAt(0) + ';'; })\n    .replace(/\\r?\\n/g, '<br>');\n  return '<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222\">' + s + '</div>';\n}\n\n// The newest email the customer sent you, so your reply follows on in the same chain.\n// Only emails really sent by the customer count: replying to your own website notification\n// (\"Re: New quote request…\") lands in junk folders, because the customer never had that email.\nfunction latestFrom_(to) {\n  const lc = to.toLowerCase();\n  let best = null, when = 0;\n  GmailApp.search('\"' + to + '\" newer_than:365d', 0, 20).forEach(function (t) {\n    t.getMessages().forEach(function (m) {\n      const fr = (m.getFrom() || '').toLowerCase();\n      if (fr.indexOf(lc) >= 0 && m.getDate().getTime() > when) { best = m; when = m.getDate().getTime(); }\n    });\n  });\n  return best;\n}\n\n// Every email to or from this customer in the last year, oldest first.\nfunction thread_(b) {\n  try {\n    const to = String(b.email || '').trim(), lc = to.toLowerCase(), list = [];\n    if (!to) return out_({ok: true, messages: []});\n    GmailApp.search('\"' + to + '\" newer_than:365d', 0, 30).forEach(function (t) {\n      t.getMessages().forEach(function (m) {\n        const fr = (m.getFrom() || '').toLowerCase(), rt = (m.getReplyTo() || '').toLowerCase(), tt = ((m.getTo() || '') + ' ' + (m.getCc() || '')).toLowerCase();\n        if (fr.indexOf(lc) < 0 && rt.indexOf(lc) < 0 && tt.indexOf(lc) < 0) return;\n        list.push({id: m.getId(), at: m.getDate().toISOString(), mine: fr.indexOf(lc) < 0 && rt.indexOf(lc) < 0, subject: m.getSubject(), text: clean_(m.getPlainBody()), files: m.getAttachments().length,\n          pics: m.getAttachments().map(function (f, i) { return {i: i, name: f.getName(), type: f.getContentType(), size: f.getSize()}; }).filter(function (p) { return /^image\\//.test(p.type) && p.size < 10485760; })});\n      });\n    });\n    list.sort(function (x, y) { return x.at < y.at ? -1 : 1; });\n    return out_({ok: true, messages: list.slice(-60)});\n  } catch (x) {\n    return out_({ok: false, error: String(x && x.message || x)});\n  }\n}\n\n// One picture from an email, so the order book can show pictures customers send.\nfunction pic_(b) {\n  try {\n    const f = GmailApp.getMessageById(String(b.id)).getAttachments()[+b.i];\n    if (!f || !/^image\\//.test(f.getContentType())) return out_({ok: false, error: 'not a picture'});\n    return out_({ok: true, type: f.getContentType(), name: f.getName(), data: Utilities.base64Encode(f.getBytes())});\n  } catch (x) {\n    return out_({ok: false, error: String(x && x.message || x)});\n  }\n}\n\nfunction clean_(t) {\n  const out = [];\n  const lines = String(t || '').replace(/\\r/g, '').split('\\n');\n  for (let i = 0; i < lines.length; i++) {\n    const l = lines[i];\n    if (/^On .+wrote:\\s*$/.test(l) || /^-+ ?Original Message/i.test(l) || /^>/.test(l) || (/^From: /.test(l) && out.length)) break;\n    out.push(l);\n  }\n  return out.join('\\n').trim().slice(0, 3000);\n}\n\n// Press Run on this once in the editor so Google asks for permission to use your calendar and send email.\nfunction setUp() { calendar_(); GmailApp.getAliases(); }\n\nfunction out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }\n";
 const today = () => iso(new Date());
 S.ym = today().slice(0, 7); S.year = today().slice(0, 4);
@@ -661,6 +661,9 @@ function viewForm(o) {
     d.trackingNumber = (d.trackingNumber || '').trim().toUpperCase();
     if (d.fulfilment !== 'delivery') { d.deliveryDate = ''; d.deliveryTime = ''; d.deliveryLocation = ''; }
     if (!sendsOut(d)) d.deliveryFee = '';
+    // Dates changed by hand on a website order stay as Tina set them, even if the product's dates change later.
+    if (o.stripeId && ((d.postDate || '') !== (o.postDate || '') || (d.collectionDate || '') !== (o.collectionDate || '') || (d.collectionTime || '') !== (o.collectionTime || ''))) d.datesFromRule = false;
+    if (o.needsDates && (d.postDate || d.collectionDate || d.deliveryDate || d.eventDate)) d.needsDates = false;
     delete d.paidDate; delete d.balanceDue; return d; };
   function sync() {
     const d = read(), s = sums({...o, ...d}), pm = f.querySelector('input[name=payment]:checked').value;
@@ -899,6 +902,7 @@ function viewCalendar() {
     <div class="row"><button type="button" id="mailCheck">Check again</button></div></section>
   <div class="notice"><span><b>Connected.</b> Every order goes into the <b>Tina's Orders</b> calendar in your Google Calendar by itself: make day, post day, and delivery or collection day and time. Each one pops up a reminder at 8am on the day. When you change or cancel an order, the calendar changes too.</span></div>
   <div class="row"><button class="primary" id="calNow">Update my calendar now</button></div><p class="small muted" id="calMsg" role="status"></p>
+  ${shopCard()}
   <details class="card"><summary>Change the connection</summary><div class="stack" style="margin-top:10px">` : `<p>Do this once, on a computer if you can. It takes about 5 minutes. After that, every order goes into your Google Calendar by itself, with a reminder on the day, and you can send quote emails from your Gmail straight from the order book.</p>`}
   <section class="card"><h3>1. Copy your calendar code</h3><p class="small muted">It has your own secret key in it, so keep it to yourself.</p>
     <textarea id="calCode" readonly style="font-family:monospace;font-size:12px;min-height:120px">${esc(code)}</textarea>
@@ -920,6 +924,7 @@ function viewCalendar() {
       st.innerHTML = ok ? '<b>Ready.</b> Quote emails are sent from your Gmail, from <b>Tina\'s Bespoke Treats</b>. Your payment details picture is only sent when you tick it. Replies follow on in the same email chain as the customer\'s request.' : '<b>One update needed.</b> Follow these steps once.'; }
     catch (x) { st.textContent = "Google didn't answer. Check your connection and press Check again."; } };
   q('mailCheck')?.addEventListener('click', mailCheck); mailCheck();
+  if (on) wireShop(q);
   q('calCopy').onclick = async () => { try { await navigator.clipboard.writeText(code); toast('Code copied'); } catch (e) { q('calCode').select(); toast('Press and hold to copy'); } };
   q('calNow')?.addEventListener('click', async e => { e.target.disabled = true; q('calMsg').textContent = 'Updating…';
     try { await calAll(false); q('calMsg').textContent = 'Your calendar is up to date.'; } catch (x) { q('calMsg').textContent = "That didn't work: " + x.message + '. Check your connection and try again.'; } e.target.disabled = false; });
@@ -988,7 +993,8 @@ async function load() {
     const cfg = e.find(r => r.id === CAL_ID);
     S.cal = cfg && cfg.data && cfg.data.url && cfg.data.secret ? cfg.data : null;
     const pay = e.find(r => r.id === PAY_ID); S.payImage = pay && pay.data && pay.data.path || '';
-    S.orders = o.map(r => ({...r.data, id: r.id})); S.expenses = e.filter(r => r.id !== CAL_ID && r.id !== PAY_ID).map(r => ({...r.data, id: r.id})); S.failed = false;
+    const shop = e.find(r => r.id === SHOP_ID); S.rules = shop && shop.data && Array.isArray(shop.data.rules) ? shop.data.rules : DEFAULT_RULES;
+    S.orders = o.map(r => ({...r.data, id: r.id})); S.expenses = e.filter(r => r.id !== CAL_ID && r.id !== PAY_ID && r.id !== SHOP_ID).map(r => ({...r.data, id: r.id})); S.failed = false;
     await loadEnquiries();
   } catch (x) {
     if (x.status === 401) { await TB.signOut(); S.orders = []; S.expenses = []; S.db = null; showShell(false); return; }
@@ -996,14 +1002,80 @@ async function load() {
   }
   render();
 }
+// ---- Website orders card: Stripe link status, and the dates for each product ----
+function shopCard() {
+  const waiting = [...new Set(S.orders.filter(o => o.stripeId && o.needsDates && !o.handedOver).map(o => o.product))];
+  const row = (r, i) => `<div class="card stack shoprule" data-i="${i}" style="padding:12px">
+    <div class="f"><label>Product name has the words</label><input type="text" class="rmatch" value="${esc(r.match || '')}" placeholder="e.g. Christmas"></div>
+    <div class="f"><label>Posted orders go out on</label><input type="date" class="rpost" value="${esc(r.post || '')}"></div>
+    <div class="f"><label>Collection day</label><input type="date" class="rcollect" value="${esc(r.collect || '')}"></div>
+    <div class="f"><label>Collection time</label><input type="text" class="rtime" value="${esc(r.collectTime || '')}" placeholder="e.g. 1pm to 7pm"></div>
+    <div class="row"><button type="button" class="rdel">Remove</button></div></div>`;
+  return `<section class="card" id="shopCard"><h3>Website orders</h3>
+    <p id="stripeState" class="small">Checking your Stripe link…</p>
+    <div id="stripeSteps" hidden class="small"><p>To bring website orders in by themselves, your Google connection needs a read-only key from Stripe. Do this once, on a computer:</p>
+    <ol style="margin:0;padding-left:20px;display:grid;gap:6px">
+      <li>In Stripe, go to <b>Developers</b> → <b>API keys</b> → <b>Create secret key</b>.</li>
+      <li>Choose <b>Building your own integration</b> → <b>Continue</b> → <b>Custom permissions</b>.</li>
+      <li>Leave everything as None, set <b>Checkout Sessions</b> to <b>Read</b>, name it "Order book" and create it. If Stripe emails you a verification link, open it in the same browser you're signed in to Stripe with.</li>
+      <li>Copy the key (it starts <b>rk_live_</b>).</li>
+      <li>In <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a>, open your calendar project → the cog (<b>Project Settings</b>) → <b>Add script property</b>. Property: <b>STRIPE_KEY</b>, Value: your key. Save.</li>
+      <li>Back in the code, pick <b>setUp</b>, press <b>Run</b> and allow the permissions.</li>
+      <li>Come back and press <b>Check again</b>.</li></ol>
+    <div class="row"><button type="button" id="stripeCheck">Check again</button></div></div>
+    ${waiting.length ? `<div class="notice"><span><b>These need dates:</b> ${waiting.map(esc).join('; ')}. Add a product below with a word from its name, then save.</span></div>` : ''}
+    <h4 style="margin:6px 0 0">Dates for each product</h4>
+    <p class="small muted">Each website order gets the dates of the product it matches, and goes into your calendar with its make day. Change a date here and orders not yet handed over move too.</p>
+    <div id="shopRules" class="stack">${(S.rules || []).map(row).join('')}</div>
+    <div class="row"><button type="button" id="ruleAdd">Add a product</button><button type="button" class="primary" id="ruleSave">Save dates</button></div>
+    <p class="small muted" id="ruleMsg" role="status"></p></section>`;
+}
+function wireShop(q) {
+  const check = async () => { const st = q('stripeState'); if (!st) return; st.textContent = 'Checking…';
+    try { const d = await calPost(S.cal, {action: 'ping'}); const ok = !!d.stripeKey; q('stripeSteps').hidden = ok;
+      st.innerHTML = ok ? '<b>Linked to Stripe.</b> Paid website orders are added here by themselves, with the customer, what they bought, the address and the dates for that product.' : '<b>Not linked to Stripe yet.</b> Website orders can still be seen in Stripe until you do this once.';
+      if (ok) importStripe(); }
+    catch (x) { st.textContent = "Google didn't answer. Try again in a moment."; } };
+  q('stripeCheck')?.addEventListener('click', check); check();
+  const read = () => [...app.querySelectorAll('.shoprule')].map(c => ({match: c.querySelector('.rmatch').value.trim(), post: c.querySelector('.rpost').value,
+    collect: c.querySelector('.rcollect').value, collectTime: c.querySelector('.rtime').value.trim()})).filter(r => r.match);
+  q('ruleAdd').onclick = () => { S.rules = [...read(), {match: '', post: '', collect: '', collectTime: ''}]; viewCalendar(); setTimeout(() => { const all = app.querySelectorAll('.rmatch'); all[all.length - 1]?.focus(); }, 0); };
+  app.querySelectorAll('.rdel').forEach(b => b.onclick = () => { b.closest('.shoprule').remove(); });
+  q('ruleSave').onclick = async e => {
+    e.target.disabled = true; q('ruleMsg').textContent = 'Saving…';
+    try {
+      S.rules = read(); await TB.put('expenses', SHOP_ID, {rules: S.rules});
+      const moved = [];
+      for (const o of S.orders.filter(o => o.stripeId && o.datesFromRule && !o.handedOver)) {
+        const nd = ruleDates(o, ruleFor(o.product), ''), {id, ...d} = o;
+        if (nd.postDate === (o.postDate || '') && nd.collectionDate === (o.collectionDate || '') && nd.collectionTime === (o.collectionTime || '')) continue;
+        if (!(nd.postDate || nd.collectionDate) && (o.postDate || o.collectionDate) && !o.needsDates) continue;
+        await TB.put('orders', id, {...d, ...nd, updatedAt: new Date().toISOString()}); moved.push(id);
+      }
+      await load(); if (moved.length) calSync(S.orders.filter(o => moved.includes(o.id)));
+      toast(moved.length ? 'Dates saved. ' + moved.length + ' website order' + (moved.length > 1 ? 's' : '') + ' updated.' : 'Dates saved');
+      viewCalendar();
+    } catch (x) { q('ruleMsg').textContent = "That didn't save. Check your connection and try again."; e.target.disabled = false; }
+  };
+}
 // ---- Website (Stripe) orders ----
 // Paid Stripe checkouts are fetched through your Google script and saved as orders (one per payment, never twice),
 // then they go into your Google Calendar like any other order.
 const STRIPE_FROM = Date.parse('2026-11-01T00:00:00Z');
-// Hand-over dates for products sold through payment links. Matched on the product name in Stripe.
-const STRIPE_DATES = [
-  {match: /christmas|santa|xmas|festive/i, post: '2026-12-15', postTime: '', collect: '2026-12-18', collectTime: '1pm to 7pm'}
+// Dates for each product sold on the website. Tina sets these in the order book (Calendar page → Website orders).
+// A rule matches when the Stripe product name contains its words, so one rule can cover a whole range.
+const DEFAULT_RULES = [
+  {match: 'Christmas', post: '2026-12-15', collect: '2026-12-18', collectTime: '1pm to 7pm'},
+  {match: 'Santa', post: '2026-12-15', collect: '2026-12-18', collectTime: '1pm to 7pm'}
 ];
+const isPostage = n => /postage|royal mail|tracked 24|delivery|shipping/i.test(n || '');
+const ruleFor = name => (S.rules || []).find(r => r.match && String(name || '').toLowerCase().includes(r.match.trim().toLowerCase()));
+// The dates an order gets from its product's rule (or from a date the customer typed at checkout).
+function ruleDates(o, rule, picked) {
+  const post = o.fulfilment === 'post', r = rule || {};
+  const pd = post ? r.post || picked || '' : '', cd = post ? '' : r.collect || picked || '';
+  return {postDate: pd, postTime: '', collectionDate: cd, collectionTime: post ? '' : r.collectTime || '', eventDate: pd || cd, needsDates: !(pd || cd), datesFromRule: true};
+}
 let stripeBusy = false;
 // The same Stripe payment always gets the same order id, so an order can never be added twice.
 async function stripeUuid(sid) {
@@ -1018,20 +1090,21 @@ async function importStripe() {
     const have = new Set(S.orders.map(o => o.stripeId).filter(Boolean)), added = [];
     for (const x of d.sessions || []) {
       if (have.has(x.id)) continue;
-      const items = x.items.map(i => i.qty + ' × ' + i.name).join(', ') || 'Website order';
-      const post = !!x.address, dates = STRIPE_DATES.find(r => r.match.test(items)) || {};
-      const paid = new Date(x.created).toISOString();
-      const o = {customerName: x.name || x.email || 'Website customer', email: x.email, phone: x.phone, product: items, stripeId: x.id, source: 'Website (Stripe)',
-        details: ['Paid online through Stripe on ' + paid.slice(0, 10) + '.', ...x.fields.filter(f => f.value).map(f => f.label + ': ' + f.value)].join('\n'),
-        price: (x.total - x.shipping).toFixed(2), deliveryFee: x.shipping ? x.shipping.toFixed(2) : '', balancePaid: true, balancePaidDate: paid.slice(0, 10),
-        fulfilment: post ? 'post' : 'collection', deliveryAddress: x.address,
-        postDate: post ? dates.post || '' : '', postTime: post ? dates.postTime || '' : '',
-        collectionDate: post ? '' : dates.collect || '', collectionTime: post ? '' : dates.collectTime || '',
-        eventDate: (post ? dates.post : dates.collect) || '', status: 'Confirmed', createdAt: paid, updatedAt: new Date().toISOString()};
+      const goods = x.items.filter(i => !isPostage(i.name)), carriage = x.items.filter(i => isPostage(i.name));
+      const items = goods.map(i => i.qty + ' × ' + i.name).join(', ') || 'Website order';
+      const fee = x.shipping + carriage.reduce((t, i) => t + (i.total || 0), 0);
+      const post = !!x.address || carriage.length > 0, paid = new Date(x.created).toISOString();
+      const df = x.fields.find(f => /date/i.test(f.label) && f.value), pt = df && Date.parse(df.value + ' 12:00');
+      const picked = pt ? new Date(pt).toISOString().slice(0, 10) : '';
+      const base = {customerName: x.name || x.email || 'Website customer', email: x.email, phone: x.phone, product: items, stripeId: x.id, source: 'Website (Stripe)',
+        details: ['Paid online through Stripe on ' + fmt(paid.slice(0, 10)) + '.', ...carriage.map(i => i.name), ...x.fields.filter(f => f.value).map(f => f.label + ': ' + f.value)].join('\n'),
+        price: (x.total - fee).toFixed(2), deliveryFee: fee ? fee.toFixed(2) : '', balancePaid: true, balancePaidDate: paid.slice(0, 10),
+        fulfilment: post ? 'post' : 'collection', deliveryAddress: x.address, status: 'Confirmed', createdAt: paid, updatedAt: new Date().toISOString()};
+      const o = {...base, ...ruleDates(base, ruleFor(items), picked)};
       await TB.put('orders', await stripeUuid(x.id), o);
       added.push(o);
     }
-    if (added.length) { await load(); calSync(S.orders.filter(o => added.some(a => a.stripeId === o.stripeId))); toast(added.length + ' new website order' + (added.length > 1 ? 's' : '') + ' added from Stripe'); }
+    if (added.length) { await load(); calSync(S.orders.filter(o => added.some(a => a.stripeId === o.stripeId))); toast(added.length + ' new website order' + (added.length > 1 ? 's' : '') + ' added from Stripe' + (added.some(o => o.needsDates) ? '. One needs dates: see Calendar → Website orders' : '')); }
   } catch (e) { /* no Stripe key yet, or offline: try again next time */ }
   finally { stripeBusy = false; }
 }
