@@ -1016,6 +1016,7 @@ function shopCard() {
     <div class="row"><button type="button" class="rdel">Remove</button></div></div>`;
   return `<section class="card" id="shopCard"><h3>Website orders</h3>
     <p id="stripeState" class="small">Checking your Stripe link…</p>
+    <p id="stripeLast" class="small muted" role="status"></p>
     <div id="stripeSteps" hidden class="small"><p>To bring website orders in by themselves, your Google connection needs a read-only key from Stripe. Do this once, on a computer:</p>
     <ol style="margin:0;padding-left:20px;display:grid;gap:6px">
       <li>In Stripe, go to <b>Developers</b> → <b>API keys</b> → <b>Create secret key</b>.</li>
@@ -1037,7 +1038,8 @@ function wireShop(q) {
   const check = async () => { const st = q('stripeState'); if (!st) return; st.textContent = 'Checking…';
     try { const d = await calPost(S.cal, {action: 'ping'}); const ok = !!d.stripeKey; q('stripeSteps').hidden = ok;
       st.innerHTML = ok ? '<b>Linked to Stripe.</b> Paid website orders are added here by themselves, with the customer, what they bought, the address and the dates for that product.' : '<b>Not linked to Stripe yet.</b> Website orders can still be seen in Stripe until you do this once.';
-      if (ok) importStripe(); }
+      if (ok) { const m = q('stripeLast'); if (m) m.textContent = 'Looking for website orders…'; await importStripe(); const r = S.stripeMsg, m2 = q('stripeLast');
+        if (m2 && r) m2.innerHTML = r.ok ? `Last checked just now: <b>${r.found}</b> paid website order${r.found === 1 ? '' : 's'} in Stripe since 1 November${r.added ? `, <b>${r.added} new</b> added` : ', all already in your order book'}.` : `<span class="neg">Stripe didn't answer: ${esc(r.error)}.</span> Try again in a minute. If it keeps happening, tell Claude.`; } }
     catch (x) { st.textContent = "Google didn't answer. Try again in a moment."; } };
   q('stripeCheck')?.addEventListener('click', check); check();
   const read = () => [...app.querySelectorAll('.shoprule')].map(c => ({match: c.querySelector('.rmatch').value.trim(), make: c.querySelector('.rmake').value, post: c.querySelector('.rpost').value,
@@ -1086,8 +1088,10 @@ async function stripeUuid(sid) {
   const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('stripe:' + sid)))].map(b => b.toString(16).padStart(2, '0')).join('');
   return h.slice(0, 8) + '-' + h.slice(8, 12) + '-4' + h.slice(13, 16) + '-8' + h.slice(17, 20) + '-' + h.slice(20, 32);
 }
-async function importStripe() {
-  if (!S.cal || S.failed || stripeBusy) return;
+let stripeRun = null;
+function importStripe() { if (!stripeRun) stripeRun = importStripeNow().finally(() => { stripeRun = null; }); return stripeRun; }
+async function importStripeNow() {
+  if (!S.cal || S.failed) return;
   stripeBusy = true;
   try {
     const d = await calPost(S.cal, {action: 'stripe', since: STRIPE_FROM});
@@ -1109,7 +1113,8 @@ async function importStripe() {
       added.push(o);
     }
     if (added.length) { await load(); calSync(S.orders.filter(o => added.some(a => a.stripeId === o.stripeId))); toast(added.length + ' new website order' + (added.length > 1 ? 's' : '') + ' added from Stripe' + (added.some(o => o.needsDates) ? '. One needs dates: see Calendar → Website orders' : '')); }
-  } catch (e) { /* no Stripe key yet, or offline: try again next time */ }
+    S.stripeMsg = {ok: true, at: Date.now(), found: (d.sessions || []).length, added: added.length};
+  } catch (e) { S.stripeMsg = {ok: false, at: Date.now(), error: e.message}; /* no Stripe key yet, or offline: try again next time */ }
   finally { stripeBusy = false; }
 }
 async function enter() { S.db = db; showShell(true); go(); await load(); calCatchUp(); importStripe(); }
