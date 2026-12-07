@@ -37,7 +37,7 @@ function jobs(o) {
 // Before 7 Dec 2026 Tina typed order costs into the order AND the Expenses section, so those orders' costs are already counted there.
 // From then on, order-specific costs go only in the order, so they count from the order itself.
 const COSTS_FROM = '2026-12-07';
-const ownCosts = o => (o.createdAt || '').slice(0, 10) >= COSTS_FROM;
+const ownCosts = o => !!o.stripeId || (o.createdAt || '').slice(0, 10) >= COSTS_FROM;
 function month(ym, orders, expenses) {
   const r = {orderIncome: 0, delivery: 0, orderCosts: 0, other: 0, otherIncome: 0, otherCosts: 0, received: 0, orders: 0, webOrders: 0, sources: {}};
   SOURCES.forEach(s => r.sources[s] = {income: 0, expenses: 0});

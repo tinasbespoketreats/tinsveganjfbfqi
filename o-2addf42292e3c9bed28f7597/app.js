@@ -3,9 +3,9 @@
 const app = document.getElementById('app');
 const S = {orders: [], expenses: [], db: null, ready: {o: false, e: false}, stale: false, failed: false, year: null, ym: null, q: '', status: 'Active', open: null, dirty: false, downloads: null, uc: null};
 const STATUSES = ['Confirmed', 'In progress', 'Ready', 'Completed', 'Cancelled'];
-const CATS = ['Packaging', 'Cutters', 'Ingredients', 'Branding materials', 'Marketing ads', 'Business apps / online tools', 'Postage', 'Delivery / petrol', 'Business equipment', 'Other'];
+const CATS = ['Packaging', 'Cutters', 'Ingredients', 'Branding materials', 'Marketing ads', 'Business apps / online tools', 'Postage', 'Delivery / petrol', 'Business equipment', 'Card fees (Stripe)', 'Other'];
 const catOpts = sel => CATS.concat(sel && !CATS.includes(sel) ? [sel] : []).map(c => `<option ${c === sel ? 'selected' : ''}>${esc(c)}</option>`).join('');
-const UC_TYPE = {Ingredients: 'Goods and materials', Packaging: 'Goods and materials', Equipment: 'Office and equipment costs', Marketing: 'Marketing and advertising'};
+const UC_TYPE = {Ingredients: 'Goods and materials', Packaging: 'Goods and materials', Equipment: 'Office and equipment costs', Marketing: 'Marketing and advertising', 'Card fees (Stripe)': 'Other business expenses'};
 const DRAFT = 'tina-order-draft', EDIT_DRAFT = 'tina-order-edit-', ENQ_DRAFT = 'tina-enq-draft-', MAIL_OK = 'tina-mail-ok';
 const getDraft = k => { try { return JSON.parse(localStorage.getItem(k)) || null; } catch (e) { return null; } };
 const putDraft = (k, v) => { try { v ? localStorage.setItem(k, JSON.stringify(v)) : localStorage.removeItem(k); return true; } catch (e) { return false; } };
@@ -1073,6 +1073,11 @@ const DEFAULT_RULES = [
   {match: 'Christmas', make: '2026-12-13', post: '2026-12-15', collect: '2026-12-18', collectTime: '1pm to 7pm'},
   {match: 'Santa', make: '2026-12-13', post: '2026-12-15', collect: '2026-12-18', collectTime: '1pm to 7pm'}
 ];
+// Stripe's fee for a standard UK card: 1.5% + 20p (Stripe UK pricing). Premium and non-UK cards cost a little more;
+// the amount can be corrected in the order, and it is then kept.
+const STRIPE_FEE_NOTE = 'Stripe fee (estimated: 1.5% + 20p, standard UK card)';
+const stripeFee = total => (Math.round(Math.round(total * 100) * 0.015 + 20) / 100).toFixed(2);
+const feeLine = total => ({type: 'Card fees (Stripe)', item: STRIPE_FEE_NOTE, amount: stripeFee(total)});
 const isPostage = n => /postage|royal mail|tracked 24|delivery|shipping/i.test(n || '');
 const ruleFor = name => (S.rules || []).find(r => r.match && String(name || '').toLowerCase().includes(r.match.trim().toLowerCase()));
 // The dates an order gets from its product's rule (or from a date the customer typed at checkout).
@@ -1096,6 +1101,13 @@ async function importStripeNow() {
   try {
     const d = await calPost(S.cal, {action: 'stripe', since: STRIPE_FROM});
     const have = new Set(S.orders.map(o => o.stripeId).filter(Boolean)), added = [];
+    let fixed = 0;
+    // Website orders brought in before Stripe fees were added get their fee now (once).
+    for (const o of S.orders.filter(o => o.stripeId && !o.stripeFee)) {
+      const {id, ...d} = o, total = (parseFloat(o.price) || 0) + (parseFloat(o.deliveryFee) || 0);
+      await TB.put('orders', id, {...d, costs: [...(o.costs || []), feeLine(total)], stripeFee: true, updatedAt: new Date().toISOString()});
+      fixed++;
+    }
     for (const x of d.sessions || []) {
       if (have.has(x.id)) continue;
       const goods = x.items.filter(i => !isPostage(i.name)), carriage = x.items.filter(i => isPostage(i.name));
@@ -1108,10 +1120,11 @@ async function importStripeNow() {
         details: ['Paid online through Stripe on ' + fmt(paid.slice(0, 10)) + '.', ...carriage.map(i => i.name), ...x.fields.filter(f => f.value).map(f => f.label + ': ' + f.value)].join('\n'),
         price: (x.total - fee).toFixed(2), deliveryFee: fee ? fee.toFixed(2) : '', balancePaid: true, balancePaidDate: paid.slice(0, 10),
         fulfilment: post ? 'post' : 'collection', deliveryAddress: x.address, status: 'Confirmed', createdAt: paid, updatedAt: new Date().toISOString()};
-      const o = {...base, ...ruleDates(base, ruleFor(items), picked)};
+      const o = {...base, ...ruleDates(base, ruleFor(items), picked), costs: [feeLine(x.total)], stripeFee: true};
       await TB.put('orders', await stripeUuid(x.id), o);
       added.push(o);
     }
+    if (fixed && !added.length) await load();
     if (added.length) { await load(); calSync(S.orders.filter(o => added.some(a => a.stripeId === o.stripeId))); toast(added.length + ' new website order' + (added.length > 1 ? 's' : '') + ' added from Stripe' + (added.some(o => o.needsDates) ? '. One needs dates: see Calendar → Website orders' : '')); }
     S.stripeMsg = {ok: true, at: Date.now(), found: (d.sessions || []).length, added: added.length};
   } catch (e) { S.stripeMsg = {ok: false, at: Date.now(), error: e.message}; /* no Stripe key yet, or offline: try again next time */ }
