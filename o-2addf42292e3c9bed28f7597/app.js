@@ -14,6 +14,11 @@ const CAL_SCRIPT = "// Tina's Order Book -> Google Calendar and Gmail. Paste all
 const today = () => iso(new Date());
 S.ym = today().slice(0, 7); S.year = today().slice(0, 4);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+// Reference numbers, worked out automatically (never typed). An enquiry is ENQ- plus the start of its id, the same as in the customer's email.
+// An order made from an enquiry keeps that enquiry's reference; a website (Stripe) order uses TBT-, the same as its confirmation email.
+const enqRef = e => 'ENQ-' + String(e && e.id || '').replace(/[^a-z0-9]/gi, '').slice(0, 6).toUpperCase();
+const orderRef = o => { if (!o) return ''; const e = (S.enquiries || []).find(x => x.order_id === o.id); if (e) return enqRef(e); if (o.enquiryRef) return o.enquiryRef; if (o.stripeId) return 'TBT-' + String(o.stripeId).replace(/^cs_(live|test)_/, '').replace(/[^a-z0-9]/gi, '').slice(-6).toUpperCase(); return ''; };
+const refTag = r => r ? ` <span class="pill">Ref ${esc(r)}</span>` : '';
 const isWeb = o => !!(o && (o.stripeId || o.source === 'Website (Stripe)')), WEB_PILL = '<span class="pill web">Website order</span>';
 const fmt = (s, o = {day: 'numeric', month: 'short', year: 'numeric'}) => s ? new Date(s + 'T12:00:00').toLocaleDateString('en-GB', o) : '';
 const toast = m => { const t = document.getElementById('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3200); };
@@ -100,7 +105,7 @@ function viewOrder() {
   const s = sums(o), h = handover(o), note = [what(o), o.details, o.colourScheme && 'Colours: ' + o.colourScheme, o.allergies && 'ALLERGIES: ' + o.allergies, o.phone && 'Phone: ' + o.phone].filter(Boolean).join('\n');
   const cal = [o.makeDate && ['Make day', calUrl('🍪 Make: ' + o.customerName + ' (' + what(o) + ')', note, o.makeDate)], oldPostDate(o) && ['Post day', calUrl('Post: ' + o.customerName + ' (' + what(o) + ')', note, o.postDate)], h.date && [h.label === 'Post' ? 'Post day' : h.label, calUrl(h.label + ': ' + o.customerName, note + (o.deliveryAddress ? '\nAddress: ' + o.deliveryAddress : ''), h.date, h.time)], s.outstanding && dueDate(o) && ['Payment due', calUrl('Payment due ' + gbp(s.outstanding) + ': ' + o.customerName, note, dueDate(o))]].filter(Boolean);
   const item = (k, v) => v ? `<div><h3>${k}</h3>${esc(v)}</div>` : '';
-  app.innerHTML = `<div class="row between"><div><h2>${esc(o.customerName)} ${isWeb(o) ? WEB_PILL : ''}</h2><span class="muted">${esc(what(o))} for ${fmt(o.eventDate) || 'date not set'}</span></div>
+  app.innerHTML = `<div class="row between"><div><h2>${esc(o.customerName)} ${isWeb(o) ? WEB_PILL : ''}${refTag(orderRef(o))}</h2><span class="muted">${esc(what(o))} for ${fmt(o.eventDate) || 'date not set'}</span></div>
   <div class="row"><label class="lab" for="st">Status</label><select id="st" style="width:auto">${STATUSES.map(x => `<option ${x === o.status ? 'selected' : ''}>${x}</option>`).join('')}</select></div></div>
   ${isWeb(o) ? `<div class="notice web"><span><b>Website order.</b> Bought and paid on your website through Stripe${o.balancePaidDate ? ' on ' + fmt(o.balancePaidDate) : ''}. It counts as <b>Website income</b> on the Money page.${o.needsDates ? ' <b>No dates yet:</b> add them for this product on the <a href="#calendar">Calendar</a> page.' : ''}</span></div>` : ''}
   ${o.status !== 'Cancelled' ? `<section class="card progress"><h3>Progress</h3>
@@ -253,7 +258,7 @@ function viewEnquiry() {
   const insta = (e.answers || []).flatMap(g => g.rows || []).find(x => x[0] === 'Instagram');
   const linkedOrder = e.order_id && S.orders.find(o => o.id === e.order_id);
   app.innerHTML = `<p><a href="#enquiries">&larr; All enquiries</a></p>
-  <div class="row between"><div><h2>${esc(e.name || 'No name')}</h2><span class="muted">${esc(e.product || 'Product not given')}${e.date_needed ? ' for ' + fmt(e.date_needed) : ''} · ${esc(ENQ_SOURCES[e.source] || 'Website')}, received ${fmt(e.created_at.slice(0, 10))}</span></div>
+  <div class="row between"><div><h2>${esc(e.name || 'No name')}${refTag(enqRef(e))}</h2><span class="muted">${esc(e.product || 'Product not given')}${e.date_needed ? ' for ' + fmt(e.date_needed) : ''} · ${esc(ENQ_SOURCES[e.source] || 'Website')}, received ${fmt(e.created_at.slice(0, 10))}</span></div>
   <div class="row"><label class="lab" for="est">Status</label><select id="est" style="width:auto">${Object.entries(ENQ_STATUS).map(([k, v]) => `<option value="${k}" ${k === st ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
   ${allergy ? `<div class="notice bad"><span class="allergy">Allergies: ${esc(allergy)}</span></div>` : ''}
   <section class="card detail">
