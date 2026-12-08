@@ -41,7 +41,7 @@ function render() {
   navBadge();
   if (r === 'new-order' || r === 'edit' || r === 'delivery' || r === 'enquiry-new') return; // forms are drawn once by go()
   if (r === 'enquiries') return viewEnquiries();
-  if (r.startsWith('enquiry/')) { const id = r.slice(8); if (S.enqOpen === id && S.enqTyping && app.querySelector('#eMsg')) return; S.enqOpen = id; return viewEnquiry(); }
+  if (r.startsWith('enquiry/')) { const id = r.slice(8); if (S.enqOpen === id && S.enqTyping) return; S.enqOpen = id; return viewEnquiry(); }
   if (r === 'calendar' && app.querySelector('#calPage')?.dataset.on === (S.cal ? '1' : '0')) return;
   if (r === 'orders') viewOrders(); else if (r === 'calendar') viewCalendar(); else if (r === 'money') viewMoney(); else if (r === 'order') viewOrder(); else viewHome();
 }
@@ -155,7 +155,7 @@ const ENQ_STATUS = {new: 'New', replied: 'Replied', quoted: 'Quoted', changed: '
 const ENQ_OPEN = ['new', 'replied', 'changed', 'quoted'];
 const ENQ_SOURCES = {website: 'Website', jotform: 'Jotform', instagram: 'Instagram', whatsapp: 'WhatsApp', email: 'Email', phone: 'Phone', facebook: 'Facebook', 'in-person': 'In person', other: 'Other'};
 const ENQ_PRODUCTS = ['Custom biscuits', 'Branded biscuits', 'Edible logo or artwork biscuits', 'Edible image (photo) biscuits', 'Biscuit decorating activity box', 'Something else'];
-S.enquiries = []; S.enqFilter = 'Open'; S.enqQ = ''; S.enqOpen = null; S.enqMissing = false; S.enqQuoting = null; S.enqTyping = false;
+S.enquiries = []; S.enqFilter = 'Waiting'; S.enqQ = ''; S.enqOpen = null; S.enqMissing = false; S.enqQuoting = null; S.enqTyping = false;
 // "Replied" is worked out from your Gmail: you've emailed the customer since their enquiry came in.
 const enqSt = e => { const st = e.status && ENQ_STATUS[e.status] ? e.status : 'new'; return st === 'new' && (S.mailInfo[e.id] || {}).mine ? 'replied' : st; };
 // What's happened in Gmail since each enquiry: when you last emailed them, and when they last emailed you.
@@ -209,31 +209,130 @@ async function enqSave(id, patch, msg) {
 }
 function navBadge() {
   const a = document.querySelector('nav a[data-r="enquiries"]'); if (!a) return;
-  const n = S.enquiries.filter(e => enqSt(e) === 'new').length;
-  a.innerHTML = 'Enquiries' + (n ? ` <span class="nbadge" aria-label="${n} new">${n}</span>` : '');
+  const n = S.enquiries.filter(e => !enqDone(e)).length;
+  a.innerHTML = 'Enquiries' + (n ? ` <span class="nbadge" aria-label="${n} waiting">${n}</span>` : '');
+}
+
+// ---- Enquiries, kept simple: their form exactly as they sent it, your notes, and one button to make it an order ----
+const enqDone = e => !!e.order_id || ['confirmed', 'lost', 'past'].includes(e.status);
+const HIDE_ROW = /accurate|consent|Agreed to allergy|postage notice/i;
+// The value of one answer on their form, by its label (after any changes you've made).
+const ansVal = (e, re) => { for (const g of e.answers || []) for (const x of g.rows || []) if (re.test(x[0])) return String(x[1] || '').trim(); return ''; };
+// "Sat 19 December 2026" (as the form writes dates) back to 2026-12-19.
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+function ansDate(v) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+  const m = String(v).match(/(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)\s+(\d{4})/i); if (!m) return '';
+  const mo = MONTHS.findIndex(x => x.startsWith(m[2].toLowerCase().slice(0, 3))); if (mo < 0) return '';
+  return m[3] + '-' + String(mo + 1).padStart(2, '0') + '-' + m[1].padStart(2, '0');
 }
 
 function viewEnquiries() {
   navBadge();
   if (S.enqMissing) { app.innerHTML = `${dataNote()}<h2>Enquiries</h2><div class="notice warn"><span>Enquiries can't be loaded yet. Check your connection and reload the page.</span></div>`; return; }
-  const q = S.enqQ.toLowerCase(), rank = e => ({new: 0, changed: 1, quoted: 2}[enqSt(e)] ?? 3);
+  if (!['Waiting', 'Made into orders', 'All'].includes(S.enqFilter)) S.enqFilter = 'Waiting';
+  const q = S.enqQ.toLowerCase();
   const list = S.enquiries
-    .filter(e => S.enqFilter === 'All' || (S.enqFilter === 'Open' ? ENQ_OPEN.includes(enqSt(e)) : ENQ_STATUS[enqSt(e)] === S.enqFilter))
-    .filter(e => !q || [e.name, e.email, e.phone, e.product, e.event, e.notes, JSON.stringify(e.answers || '')].join(' ').toLowerCase().includes(q))
-    .sort((a, b) => rank(a) - rank(b) || (rank(a) < 3 ? (a.updated_at || a.created_at).localeCompare(b.updated_at || b.created_at) : b.created_at.localeCompare(a.created_at)));
-  const counts = Object.keys(ENQ_STATUS).map(k => [k, S.enquiries.filter(e => enqSt(e) === k).length]);
+    .filter(e => S.enqFilter === 'All' || (S.enqFilter === 'Waiting' ? !enqDone(e) : enqDone(e)))
+    .filter(e => !q || [e.name, e.email, e.phone, e.product, e.notes, enqRef(e), JSON.stringify(e.answers || '')].join(' ').toLowerCase().includes(q))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const waiting = S.enquiries.filter(e => !enqDone(e)).length;
   app.innerHTML = `${dataNote()}<div class="row between"><h2>Enquiries</h2><a class="btn" href="#enquiry-new">Quick add</a></div>
-  <p class="hint">Every enquiry in one place. Ones from your website arrive here by themselves. Use <b>Quick add</b> for Instagram, WhatsApp, email or phone enquiries.</p>
-  <div class="row"><input type="search" id="eq" aria-label="Search enquiries" placeholder="Search name, product, theme…" value="${esc(S.enqQ)}" style="flex:1 1 200px">
-  <select id="ef" aria-label="Show" style="flex:0 1 190px">${['Open', ...Object.values(ENQ_STATUS), 'All'].map(s => `<option ${s === S.enqFilter ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
-  <p class="muted small">${counts.filter(([, n]) => n).map(([k, n]) => `${n} ${ENQ_STATUS[k].toLowerCase()}`).join(' · ') || 'No enquiries yet.'}</p>
-  <div class="stack" id="elist">${list.length ? list.map(e => { const qs = e.quotes || [], last = qs[qs.length - 1], st = enqSt(e);
-    return `<button class="docket" data-enq="${esc(e.id)}">${dateTab(e.date_needed)}<div style="min-width:0"><strong>${esc(e.name || 'No name')}</strong> <span class="pill st-${st}">${ENQ_STATUS[st]}</span>
-      <div class="muted small">${esc(e.product || 'Product not given')} · ${esc(ENQ_SOURCES[e.source] || 'Website')} · ${st === 'new' ? '<b>waiting ' + ago(e.created_at).replace(' ago', '') + '</b>' : 'received ' + ago(e.created_at)}</div>${mailLine(e)}</div>
-      <div class="sum">${last ? `<strong>${gbp(P(last.price))}</strong><br><span class="muted small">quoted</span>` : '<span class="muted small">No quote yet</span>'}</div></button>`; }).join('')
-    : `<div class="empty">${S.enquiries.length ? 'No enquiries match. Try "All".' : 'No enquiries yet. They will appear here as soon as someone fills in your quote form, or press Quick add to add one from Instagram or WhatsApp.'}</div>`}</div>`;
+  <div class="row"><input type="search" id="eq" aria-label="Search enquiries" placeholder="Search name, reference, product…" value="${esc(S.enqQ)}" style="flex:1 1 200px">
+  <select id="ef" aria-label="Show" style="flex:0 1 190px">${['Waiting', 'Made into orders', 'All'].map(s => `<option ${s === S.enqFilter ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+  <p class="muted small">${waiting ? waiting + ' waiting' : 'Nothing waiting.'}</p>
+  <div class="stack" id="elist">${list.length ? list.map(e => `<button class="docket" data-enq="${esc(e.id)}">${dateTab(e.date_needed)}<div style="min-width:0"><strong>${esc(e.name || 'No name')}</strong> ${enqDone(e) ? '<span class="pill done">Order made</span>' : '<span class="pill st-new">New</span>'}
+      <div class="muted small">${esc(e.product || 'Product not given')} · ${esc(enqRef(e))} · received ${ago(e.created_at)}</div></div></button>`).join('')
+    : `<div class="empty">${S.enquiries.length ? 'No enquiries here. Try "All".' : 'No enquiries yet. They appear here by themselves when someone fills in your quote form.'}</div>`}</div>`;
   const qi = app.querySelector('#eq'); qi.oninput = () => { S.enqQ = qi.value; const at = qi.selectionStart; viewEnquiries(); const n = app.querySelector('#eq'); n.focus(); n.setSelectionRange(at, at); };
   app.querySelector('#ef').onchange = ev => { S.enqFilter = ev.target.value; viewEnquiries(); };
+}
+
+function viewEnquiry() {
+  const e = S.enquiries.find(x => x.id === S.enqOpen);
+  if (!e) { if (S.enqLoaded) location.hash = '#enquiries'; else app.innerHTML = '<p class="muted">Loading the enquiry…</p>'; return; }
+  S.enqTyping = false;
+  const files = e.files || [], linkedOrder = e.order_id && S.orders.find(o => o.id === e.order_id);
+  const allergy = /^yes/i.test(ansVal(e, /^Allergies or dietary/i)) ? [ansVal(e, /^Allergy details/i), ansVal(e, /May contain/i) && "'May contain' okay: " + ansVal(e, /May contain/i)].filter(Boolean).join(' · ') || 'Yes' : '';
+  const groups = (e.answers || []).map((g, gi) => ({g, gi, rows: (g.rows || []).map((x, ri) => ({x, ri})).filter(({x}) => !HIDE_ROW.test(x[0]))})).filter(v => v.rows.length);
+  app.innerHTML = `<p><a href="#enquiries">&larr; All enquiries</a></p>
+  <h2>${esc(e.name || 'No name')}${refTag(enqRef(e))}</h2>
+  <p class="muted">${esc(ENQ_SOURCES[e.source] || 'Website')} enquiry, received ${fmt(e.created_at.slice(0, 10))}</p>
+  ${allergy ? `<div class="notice bad"><span class="allergy">Allergies: ${esc(allergy)}</span></div>` : ''}
+  <div class="row">${linkedOrder ? '<button class="primary big-btn" id="eOrderOpen">Open the order</button>' : '<button class="primary big-btn" id="eOrder">Turn into an order</button>'}</div>
+  <p class="err" id="eOrdErr" role="alert" hidden></p>
+  <section class="card"><h3>Their enquiry</h3><p class="hint">Tap any answer to change it.</p>
+    ${groups.map(({g, gi, rows}) => `<div class="ans-group"><h4>${esc(g.title === 'Check and send' ? 'Other details' : g.title)}</h4><dl>${rows.map(({x, ri}) => `<dt>${esc(x[0])}</dt><dd><button type="button" class="ansedit" data-g="${gi}" data-r="${ri}" title="Tap to change">${esc(x[1] || '—')}</button></dd>`).join('')}</dl></div>`).join('') || '<p class="muted">No details.</p>'}
+  </section>
+  ${files.length ? `<section class="card"><h3>Photos and files (${files.length})</h3><div class="thumbs" id="eImgs"></div></section>` : ''}
+  <section class="card"><h3>Your notes</h3><textarea id="eNotes" rows="5" placeholder="Type anything you need to remember">${esc(e.notes || '')}</textarea><span class="hint" id="eNoteSaved"></span></section>
+  <div class="row" id="edelrow"><button class="link small" id="eDel">Delete this enquiry</button></div>`;
+
+  const box = app.querySelector('#eImgs');
+  if (box) {
+    const els = files.map(f => { const w = document.createElement('div'); w.className = 'thumb'; if (/\.(pdf|svg)$/i.test(f.path)) { const a = document.createElement('a'); a.textContent = f.name || 'File'; a.target = '_blank'; a.rel = 'noopener'; w.append(a); box.append(w); return a; } const i = new Image(); i.alt = f.label || 'Customer photo'; i.onclick = () => i.src && lightbox(i.src); w.append(i); box.append(w); return i; });
+    TB.signedFrom(ENQ_BUCKET, files.map(f => f.path)).then(m => files.forEach((f, n) => { if (!m[f.path]) return; if (els[n].tagName === 'A') els[n].href = m[f.path]; else els[n].src = m[f.path]; })).catch(() => toast("Photos couldn't load. Check your connection."));
+  }
+
+  // Tap an answer to change it. It saves when you press Save (or Enter).
+  app.querySelectorAll('.ansedit').forEach(b => b.onclick = () => {
+    const gi = +b.dataset.g, ri = +b.dataset.r, row = e.answers[gi].rows[ri], dd = b.parentElement;
+    S.enqTyping = true;
+    dd.innerHTML = `<textarea rows="${Math.min(6, Math.max(1, Math.ceil(String(row[1] || '').length / 40)))}" aria-label="${esc(row[0])}">${esc(row[1] || '')}</textarea><div class="row"><button type="button" class="primary">Save</button><button type="button">Cancel</button></div>`;
+    const ta = dd.querySelector('textarea'), [ok, no] = dd.querySelectorAll('button'); ta.focus();
+    const save = async () => {
+      const v = ta.value.trim(); if (v === String(row[1] || '').trim()) return viewEnquiry();
+      const answers = JSON.parse(JSON.stringify(e.answers)); answers[gi].rows[ri] = [row[0], v];
+      const patch = {answers}, L = row[0];
+      if (L === 'Name') patch.name = v; else if (L === 'Email') patch.email = v || null; else if (L === 'Phone') patch.phone = v || null;
+      else if (L === 'Date needed') patch.date_needed = ansDate(v) || null; else if (L === 'Product') patch.product = v;
+      if (await enqSave(e.id, patch, 'Changed')) viewEnquiry();
+    };
+    ok.onclick = save; no.onclick = viewEnquiry;
+    ta.onkeydown = ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); save(); } if (ev.key === 'Escape') viewEnquiry(); };
+  });
+
+  const notes = app.querySelector('#eNotes'); let noteTimer;
+  const saveNotes = async () => { clearTimeout(noteTimer); if (await enqSave(e.id, {notes: notes.value})) { const s = app.querySelector('#eNoteSaved'); if (s) s.textContent = 'Notes saved'; } };
+  notes.oninput = () => { S.enqTyping = true; const s = app.querySelector('#eNoteSaved'); if (s) s.textContent = ''; clearTimeout(noteTimer); noteTimer = setTimeout(saveNotes, 1000); };
+  notes.onchange = saveNotes;
+
+  app.querySelector('#eOrderOpen')?.addEventListener('click', () => { S.open = e.order_id; location.hash = '#order'; });
+  // Turn into an order: everything on their form goes straight into a new order, with the same reference. Nothing to retype.
+  app.querySelector('#eOrder')?.addEventListener('click', async ev => {
+    const btn = ev.target, err = app.querySelector('#eOrdErr');
+    if (!S.db || S.failed) { err.textContent = "This can't save right now. Check your connection and try again."; err.hidden = false; return; }
+    btn.disabled = true; btn.textContent = 'Making the order…'; err.hidden = true;
+    const a = re => ansVal(e, re), r = rawOf(e);
+    const how = a(/^How they'll receive it/i).toLowerCase();
+    const ful = /collect/.test(how) ? 'collection' : /post/.test(how) ? 'post' : /deliver/.test(how) ? 'delivery' : ({collect: 'collection', post: 'post', deliver: 'delivery'}[r.receive] || '');
+    const product = a(/^Product$/i) || e.product || '', qty = a(/^Quantity$/i) || enqQty(e);
+    const wrapped = a(/^Individually wrapped/i);
+    const lines = (e.answers || []).map(g => (g.rows || []).filter(x => !HIDE_ROW.test(x[0]) && !/^(Name|Email|Phone)$/.test(x[0])).map(x => x[0] + ': ' + x[1]).join('\n')).filter(Boolean).join('\n');
+    const now = new Date().toISOString(), id = crypto.randomUUID();
+    const order = {
+      customerName: a(/^Name$/) || e.name || 'Customer', email: a(/^Email$/) || e.email || '', phone: a(/^Phone$/) || e.phone || '', instagram: a(/^Instagram$/i),
+      eventDate: ansDate(a(/^Date needed/i)) || e.date_needed || '',
+      product: qty && product ? qty + ' × ' + product : product, biscuits: true, biscuitQty: qty, price: '',
+      details: ['From enquiry ' + enqRef(e) + (files.length ? ' (their photos are on the enquiry)' : '') + '.', lines, e.notes ? 'My notes: ' + e.notes : ''].filter(Boolean).join('\n'),
+      colourScheme: a(/^(Colours|Preferred icing colours)$/i), allergies: allergy,
+      cellophane: /^yes/i.test(wrapped), windowBox: /^no/i.test(wrapped),
+      fulfilment: ful, deliveryFee: '', deliveryAddress: ful === 'post' || ful === 'delivery' ? [a(/^Address line 1/i), a(/^Address line 2/i), a(/^Town or city/i), a(/^Postcode/i).toUpperCase()].filter(Boolean).join(', ') : '',
+      deliveryDate: ful === 'delivery' ? ansDate(a(/^Delivery date/i)) : '', collectionDate: ful === 'collection' ? ansDate(a(/^Collection date/i)) : '',
+      collectionTime: ful === 'collection' ? a(/^Collection time/i) : '', enquiryId: e.id, enquiryRef: enqRef(e),
+      images: [], status: 'Confirmed', createdAt: now, updatedAt: now};
+    try {
+      await TB.put('orders', id, order);
+      await enqSave(e.id, {order_id: id, status: 'confirmed'});
+      await load(); S.open = id; location.hash = '#order';
+      toast('Order made. Press Edit to add the price.');
+      calSync(S.orders.filter(o => o.id === id));
+    } catch (x) { btn.disabled = false; btn.textContent = 'Turn into an order'; err.textContent = "The order wasn't made. Check your connection and try again."; err.hidden = false; }
+  });
+
+  app.querySelector('#eDel').onclick = () => { app.querySelector('#edelrow').innerHTML = `<span>Delete this enquiry and its photos for good?</span><button class="danger" id="edelyes">Yes, delete it</button><button id="edelno">Keep it</button>`;
+    app.querySelector('#edelno').onclick = viewEnquiry;
+    app.querySelector('#edelyes').onclick = async () => { try { await TB.del('enquiries', e.id); TB.removeFrom(ENQ_BUCKET, files.map(f => f.path)).catch(() => {}); S.enquiries = S.enquiries.filter(x => x.id !== e.id); location.hash = '#enquiries'; toast('Enquiry deleted'); } catch (x) { toast("That didn't delete. Try again."); } }; };
 }
 
 function enqMessage(e) {
@@ -243,242 +342,6 @@ function enqMessage(e) {
   return `Hi ${firstName(e)},\n\nThank you for your enquiry${when}! Here is your personalised quote:\n\n${q.includes}\n\nTotal: ${gbp(P(q.price))}${P(q.delivery) ? ' (including ' + gbp(P(q.delivery)) + ' delivery)' : ''}${q.note ? '\n\n' + q.note : ''}\n\nFull payment of ${gbp(P(q.price))} confirms your order and secures your date.${S.payImage ? ' My payment details are in the picture attached.' : ''} Just let me know if you'd like to go ahead, or if you'd like to change anything and I'll update your quote.${sign}`;
 }
 const waNumber = p => { let d = String(p || '').replace(/[^\d+]/g, ''); if (d.startsWith('+')) d = d.slice(1); else if (d.startsWith('00')) d = d.slice(2); else if (d.startsWith('0')) d = '44' + d.slice(1); return d.length >= 10 ? d : ''; };
-
-function viewEnquiry() {
-  const e = S.enquiries.find(x => x.id === S.enqOpen);
-  if (!e) { if (S.enqLoaded) location.hash = '#enquiries'; else app.innerHTML = '<p class="muted">Loading the enquiry…</p>'; return; }
-  S.enqTyping = false;
-  const r = rawOf(e), qs = e.quotes || [], st = enqSt(e), files = e.files || [];
-  const dKey = ENQ_DRAFT + e.id, fresh = enqMessage(e);
-  let draft = getDraft(dKey) || {};
-  if (draft.msg != null && draft.msg === draft.base && draft.base !== fresh) { draft.msg = null; draft.base = null; }
-  const draftStale = draft.msg != null && draft.base !== fresh;
-  const wq = (e.working_quote && typeof e.working_quote === 'object') ? e.working_quote : {};
-  const allergy = r.allergy === 'yes' ? [r.allergyDetails, r.mayContain].filter(Boolean).join(' · ') : '';
-  const insta = (e.answers || []).flatMap(g => g.rows || []).find(x => x[0] === 'Instagram');
-  const linkedOrder = e.order_id && S.orders.find(o => o.id === e.order_id);
-  app.innerHTML = `<p><a href="#enquiries">&larr; All enquiries</a></p>
-  <div class="row between"><div><h2>${esc(e.name || 'No name')}${refTag(enqRef(e))}</h2><span class="muted">${esc(e.product || 'Product not given')}${e.date_needed ? ' for ' + fmt(e.date_needed) : ''} · ${esc(ENQ_SOURCES[e.source] || 'Website')}, received ${fmt(e.created_at.slice(0, 10))}</span></div>
-  <div class="row"><label class="lab" for="est">Status</label><select id="est" style="width:auto">${Object.entries(ENQ_STATUS).map(([k, v]) => `<option value="${k}" ${k === st ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
-  ${allergy ? `<div class="notice bad"><span class="allergy">Allergies: ${esc(allergy)}</span></div>` : ''}
-  <section class="card detail">
-    ${e.email ? `<div><h3>Email</h3><a href="mailto:${esc(e.email)}">${esc(e.email)}</a></div>` : ''}${e.phone ? `<div><h3>Phone</h3><a href="tel:${esc(e.phone.replace(/\s+/g, ''))}">${esc(e.phone)}</a></div>` : ''}${insta ? `<div><h3>Instagram</h3>${esc(insta[1])}</div>` : ''}
-    ${e.event ? `<div><h3>Event</h3>${esc(e.event)}</div>` : ''}${e.budget ? `<div><h3>Budget</h3>${esc(e.budget)}</div>` : ''}${enqQty(e) ? `<div><h3>Quantity asked for</h3>${esc(enqQty(e))}</div>` : ''}
-  </section>
-
-  <section class="card"><h3>Quotes</h3>
-    ${qs.length ? `<div class="stack">${qs.map((q, i) => `<div class="quote ${q.accepted ? 'ok' : ''}"><div class="row between"><b>${fmt(q.date)} · ${gbp(P(q.price))}</b>${q.accepted ? '<span class="pill done">Accepted</span>' : `<button class="link" data-acc="${i}">Customer accepted this</button>`}</div><div>${esc(q.includes)}</div>${P(q.delivery) ? `<div class="muted small">Includes ${gbp(P(q.delivery))} delivery</div>` : ''}${q.note ? `<div class="muted small">${esc(q.note)}</div>` : ''}<button class="link small" data-delq="${i}">Remove</button></div>`).join('')}</div>`
-      : '<p class="muted">No quote yet. Type one in below.</p>'}
-    <div class="row"><button ${r.receive === 'deliver' ? 'class="primary" ' : ''}id="ePrice" type="button">Work out a hand delivery price</button></div>
-    <div class="workq"><h4>Your working quote</h4><p class="hint">Only you can see this. It saves as you type, so you can keep changing it as ${esc(firstName(e))} changes the order. When it's final, press <b>Save quote</b>.</p><form id="qf" class="grid" novalidate>
-      ${moneyInput('qPrice', '', 'Total price')}${moneyInput('qDel', '', 'Of which delivery', 'Leave blank if collection')}
-      <div class="f" style="grid-column:1/-1"><label for="qInc">What's included</label><textarea id="qInc" rows="3" placeholder="e.g. 30 hand-piped biscuits, individually wrapped with gold bows, collection">${esc(wq.qInc ?? draft.qInc ?? (enqQty(e) ? enqQty(e) + ' × ' + (e.product || 'biscuits').toLowerCase() : ''))}</textarea></div>
-      <div class="f" style="grid-column:1/-1"><label for="qNote">Note to the customer (optional)</label><input id="qNote" placeholder="e.g. A simpler design would bring this down to £70"></div>
-      <p class="err" id="qErr" role="alert" hidden></p><div><button class="primary" type="submit">Save quote</button> <span class="hint" id="qSaved"></span></div></form></div>
-    ${qs.length && !linkedOrder ? '<div class="row"><button type="button" class="primary" id="qToOrder">Turn the ' + (qs.some(x => x.accepted) ? 'accepted' : 'latest') + ' quote into an order</button></div>' : ''}
-  </section>
-
-  <section class="card"><div class="row between"><h3>Conversation with ${esc(firstName(e))}</h3>${e.email && S.cal ? '<button type="button" class="link small" id="cvRefresh">Check for new emails</button>' : ''}</div>
-    <div class="convo" id="convo"></div><p class="hint" id="cvNote"></p>
-    <details class="howto" id="cvAddBox"><summary>Add a message from WhatsApp, Instagram or a call</summary><div class="stack" style="margin-top:8px">
-      <div class="row"><select id="cvWho" aria-label="Who sent it" style="width:auto"><option value="them">From ${esc(firstName(e))}</option><option value="me">From me</option></select>
-      <select id="cvCh" aria-label="Where" style="width:auto"><option>WhatsApp</option><option>Instagram</option><option>Phone call</option><option>Text message</option><option>Other</option></select></div>
-      <textarea id="cvText" rows="3" placeholder="Paste or type the message"></textarea><div><button type="button" id="cvAdd">Add to conversation</button></div></div></details>
-  </section>
-
-  <section class="card"><h3>Reply to ${esc(firstName(e))}</h3>
-    <p class="hint">Check the message and change anything you like. What you type is kept, even if you leave this page.</p>
-    ${draftStale ? `<div class="notice warn"><span>Your quote has changed since you started typing this message.</span><button type="button" id="eFresh">Use the new quote message</button></div>` : ''}
-    ${e.email ? `<div class="f"><label for="eSubj">Subject</label><input type="text" id="eSubj" value="${esc(draft.subject || "Your quote from Tina's Bespoke Treats")}"><span class="hint">If ${esc(firstName(e))} has emailed you before, your reply follows on in the same email chain, so this subject is only used when you're emailing them first.</span></div>` : ''}
-    <textarea id="eMsg" rows="11" aria-label="Message to the customer">${esc(draft.msg ?? enqMessage(e))}</textarea>
-    <span class="hint" id="eDrafted">${draft.msg != null ? 'Your message is saved on this device.' : ''}</span>
-    ${e.email ? `<div class="stack" style="gap:6px"><h3>Pictures sent with this email</h3>
-      ${S.payImage ? `<label class="row" style="align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="mailPay"> Include my payment details picture</label>` : ''}
-      <div class="thumbs" id="mailPics"></div>
-      <p class="hint" id="mailPicHint"></p>
-      <div class="row"><label class="btn" for="mailPick" tabindex="0" id="mailAdd">Add pictures</label><input type="file" id="mailPick" accept="image/*" multiple hidden></div></div>
-    <div class="row"><button class="primary big-btn" id="eSend">Send email to ${esc(e.email)}</button></div><p class="err" id="eSendErr" role="alert" hidden></p>` : `<p class="hint">There's no email address for ${esc(firstName(e))}, so this can't be sent from the order book. Add their email to send it from here.</p>`}
-    <div class="row">${waNumber(e.phone) ? '<button id="eWa">Send on WhatsApp</button>' : ''}<button id="eCopy">Copy for Instagram</button></div>
-    <div class="paybox"><h3>Payment details picture</h3>
-      ${S.payImage ? `<div class="row" style="align-items:center"><div class="thumb" style="width:88px"><img id="payImg" alt="Your payment details"></div>
-        <div class="stack" style="gap:6px;flex:1"><span class="hint">Not sent by itself. Tick "Include my payment details picture" above when you want to send it.</span>
-        <div class="row"><label class="link small" for="payPick" tabindex="0">Change picture</label></div></div></div>`
-      : `<p class="hint">Add the picture with your bank details once. You choose when to send it with an email.</p><label class="btn" for="payPick" tabindex="0">Add payment details picture</label>`}
-      <input type="file" id="payPick" accept="image/*" hidden>
-    </div>
-  </section>
-
-  <div class="row">${linkedOrder ? `<button class="primary big-btn" id="eOrderOpen">Open the order</button>` : `<button class="primary big-btn" id="eOrder">Turn into an order</button>`}</div>
-
-  <section class="card"><h3>What they asked for</h3>${(e.answers || []).map(g => `<div class="ans-group"><h4>${esc(g.title === 'Check and send' ? 'Other details' : g.title)}</h4><dl>${(g.rows || []).filter(x => !/accurate|consent|Agreed to allergy|postage notice/i.test(x[0])).map(x => `<dt>${esc(x[0])}</dt><dd>${esc(x[1]).replace(/https:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${/\.(jpe?g|png|gif|webp|heic)$/i.test(u) ? 'View photo' : 'Open link'}</a>`)}</dd>`).join('')}</dl></div>`).join('') || '<p class="muted">No details.</p>'}</section>
-  ${files.length ? `<section class="card"><h3>Photos and files (${files.length})</h3><div class="thumbs" id="eImgs"></div></section>` : ''}
-  <section class="card"><h3>Your notes</h3><textarea id="eNotes" rows="4" placeholder="Anything to remember, e.g. called her on Tuesday, she'll confirm by Friday">${esc(draft.notes ?? e.notes ?? '')}</textarea><span class="hint" id="eNoteSaved"></span></section>
-  <div class="row" id="edelrow"><button class="danger" id="eDel">Delete enquiry</button></div>`;
-
-  const box = app.querySelector('#eImgs');
-  if (box) {
-    const els = files.map(f => { const w = document.createElement('div'); w.className = 'thumb'; if (/\.(pdf|svg)$/i.test(f.path)) { const a = document.createElement('a'); a.textContent = f.name || 'File'; a.target = '_blank'; a.rel = 'noopener'; w.append(a); box.append(w); return a; } const i = new Image(); i.alt = f.label || 'Customer photo'; i.onclick = () => i.src && lightbox(i.src); w.append(i); box.append(w); return i; });
-    TB.signedFrom(ENQ_BUCKET, files.map(f => f.path)).then(m => files.forEach((f, n) => { if (!m[f.path]) return; if (els[n].tagName === 'A') els[n].href = m[f.path]; else els[n].src = m[f.path]; })).catch(() => toast("Photos couldn't load. Check your connection."));
-  }
-  ['qPrice', 'qDel', 'qNote'].forEach(k => { const el = app.querySelector('#' + k); const v = wq[k] ?? draft[k]; if (el && v != null) el.value = v; });
-  if (S.delFill && S.delFill.id === e.id) {
-    // Coming back from Delivery price: put the delivery in the working quote, and keep the total price in step with it.
-    const fill = S.delFill, pEl = app.querySelector('#qPrice'), dEl = app.querySelector('#qDel'), was = P(dEl.value), price = P(pEl.value); S.delFill = null;
-    if (price > 0) pEl.value = ((price - was + P(fill.amount)) / 100).toFixed(2);
-    dEl.value = fill.amount;
-    setTimeout(() => { dEl.dispatchEvent(new Event('input', {bubbles: true})); app.querySelector('#qf')?.scrollIntoView({block: 'center'}); toast(price > 0 ? 'Delivery added and the total price updated.' : 'Delivery added. Now type the total price, including delivery.'); }, 0);
-  }
-  let wqTimer;
-  app.querySelectorAll('#qf input, #qf textarea').forEach(el => el.addEventListener('input', () => {
-    clearTimeout(wqTimer); const s = app.querySelector('#qSaved'); if (s) s.textContent = '';
-    if (!('working_quote' in e)) { if (s) s.textContent = 'Kept on this device'; return; }
-    wqTimer = setTimeout(async () => { const v = k => app.querySelector('#' + k)?.value; if (!app.querySelector('#qf')) return;
-      const data = {qPrice: v('qPrice'), qDel: v('qDel'), qInc: v('qInc'), qNote: v('qNote')};
-      try { await TB.patchRow('enquiries', e.id, {working_quote: data}); e.working_quote = data; const t = app.querySelector('#qSaved'); if (t) t.textContent = 'Working quote saved'; } catch (x) { const t = app.querySelector('#qSaved'); if (t) t.textContent = 'Kept on this device'; } }, 1000);
-  }));
-  app.querySelector('#qToOrder')?.addEventListener('click', () => app.querySelector('#eOrder')?.click());
-  const keepDraft = () => {
-    const v = k => app.querySelector('#' + k)?.value;
-    const msgNow = v('eMsg'), d = {msg: msgNow === fresh && !draft.msg ? null : msgNow, base: draft.msg != null && msgNow !== fresh ? (draft.base ?? fresh) : fresh, subject: v('eSubj'), notes: v('eNotes'), qPrice: v('qPrice'), qDel: v('qDel'), qInc: v('qInc'), qNote: v('qNote')};
-    draft = d; const ok = putDraft(dKey, d); const h = app.querySelector('#eDrafted'); if (h && ok) h.textContent = 'Your message is saved on this device.';
-  };
-  let noteTimer;
-  app.querySelectorAll('#qf input, #qf textarea, #eMsg, #eNotes, #eSubj').forEach(el => el.addEventListener('input', () => { S.enqTyping = true; keepDraft(); }));
-  app.querySelector('#eNotes').addEventListener('input', () => { clearTimeout(noteTimer); noteTimer = setTimeout(async () => { const n = app.querySelector('#eNotes'); if (n && await enqSave(e.id, {notes: n.value})) { const s = app.querySelector('#eNoteSaved'); if (s) s.textContent = 'Notes saved'; } }, 1200); });
-  app.querySelector('#eFresh')?.addEventListener('click', () => { app.querySelector('#eMsg').value = fresh; draft.msg = null; draft.base = fresh; putDraft(dKey, {...draft, msg: null, base: fresh}); app.querySelector('#eFresh').closest('.notice').remove(); toast('Message updated with the new quote'); });
-  const log = Array.isArray(e.messages) ? e.messages : [], hasLog = 'messages' in e;
-  let mail = null, mailState = e.email ? (S.cal ? 'loading' : 'off') : 'none';
-  const drawConvo = () => {
-    const box = app.querySelector('#convo'); if (!box || !box.isConnected) return;
-    const items = [{at: e.created_at, mine: false, channel: ENQ_SOURCES[e.source] || 'Website', text: 'Sent an enquiry' + (e.product ? ' for ' + e.product.toLowerCase() : '') + (e.date_needed ? ', needed for ' + fmt(e.date_needed) : '') + '.', sys: true},
-      ...log, ...(mail || []).map(x => ({...x, channel: 'Email'}))].sort((x, y) => String(x.at).localeCompare(String(y.at)));
-    box.innerHTML = items.map(x => `<div class="msg ${x.mine ? 'me' : ''} ${x.sys ? 'sys' : ''}"><small>${x.mine ? 'You' : esc(firstName(e))} · ${esc(x.channel || '')} · ${new Date(x.at).toLocaleString('en-GB', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'})}${x.files ? ' · ' + x.files + ' attachment' + (x.files > 1 ? 's' : '') : ''}</small><div class="body">${esc(x.text || x.subject || '')}</div>${(x.pics || []).length ? '<div class="mpics">' + x.pics.map(p => `<a class="mpic" href="#" data-m="${esc(x.id)}" data-i="${p.i}" title="${esc(p.name)}"><span>Loading picture…</span></a>`).join('') + '</div>' : ''}</div>`).join('');
-    box.scrollTop = box.scrollHeight;
-    showPics(box);
-    app.querySelector('#cvNote').innerHTML = mailState === 'loading' ? 'Loading emails from your Gmail…' : mailState === 'old' ? 'To see emails here, your Google connection needs a quick update. Press <b>Calendar and email</b> at the bottom of the page.' : mailState === 'off' ? 'Connect Google (<b>Calendar and email</b> at the bottom of the page) to see your emails with ' + esc(firstName(e)) + ' here.' : mailState === 'fail' ? "Your emails couldn't load. Press Check for new emails to try again." : !hasLog ? 'To keep WhatsApp and Instagram messages here, run the one-line Supabase update.' : '';
-  };
-  // Pictures customers send by email: fetched one by one from Gmail and kept while this page is open.
-  const showPics = box => box.querySelectorAll('.mpic').forEach(async el => {
-    const k = el.dataset.m + '/' + el.dataset.i;
-    try {
-      if (!PICS.has(k)) PICS.set(k, calPost(S.cal, {action: 'pic', id: el.dataset.m, i: +el.dataset.i}).then(d => {
-        if (!d.ok || !d.data) throw new Error('no picture');
-        const bin = atob(d.data), u8 = new Uint8Array(bin.length); for (let j = 0; j < bin.length; j++) u8[j] = bin.charCodeAt(j);
-        return URL.createObjectURL(new Blob([u8], {type: d.type || 'image/jpeg'}));
-      }));
-      const url = await PICS.get(k); if (!el.isConnected) return;
-      el.href = url; el.target = '_blank'; el.rel = 'noopener'; el.innerHTML = '<img src="' + url + '" alt="Picture from ' + esc(firstName(e)) + '">';
-    } catch (x) { PICS.delete(k); el.innerHTML = "<span>Picture couldn't load</span>"; el.removeAttribute('href'); }
-  });
-  const loadMail = async () => { if (!e.email || !S.cal) return drawConvo(); mailState = 'loading'; drawConvo();
-    try { const d = await calPost(S.cal, {action: 'thread', email: e.email}); if (!Array.isArray(d.messages)) mailState = 'old'; else { mail = d.messages; mailState = 'ok'; } }
-    catch (x) { mailState = x.message === 'wrong secret' ? 'old' : 'fail'; }
-    drawConvo(); };
-  loadMail();
-  const addLog = async item => { if (!hasLog) { drawConvo(); return false; } log.push({at: new Date().toISOString(), ...item}); if (await enqSave(e.id, {messages: log})) { drawConvo(); return true; } log.pop(); return false; };
-  app.querySelector('#cvRefresh')?.addEventListener('click', loadMail);
-  app.querySelector('#cvAdd').onclick = async () => { const t = app.querySelector('#cvText'); if (!t.value.trim()) return toast('Type or paste the message first.');
-    if (!hasLog) return toast("This can't be saved until the Supabase update is done.");
-    if (await addLog({mine: app.querySelector('#cvWho').value === 'me', channel: app.querySelector('#cvCh').value, text: t.value.trim()})) { t.value = ''; app.querySelector('#cvAddBox').open = false; toast('Added to the conversation'); } };
-  app.querySelector('#est').onchange = ev => enqSave(e.id, {status: ev.target.value}, 'Status changed to ' + ENQ_STATUS[ev.target.value]);
-  const notes = app.querySelector('#eNotes');
-  notes.onchange = async () => { if (await enqSave(e.id, {notes: notes.value})) { const s = app.querySelector('#eNoteSaved'); if (s) s.textContent = 'Notes saved'; } };
-  const saveQuotes = async (list, patch, msg) => { if (await enqSave(e.id, {quotes: list, ...patch}, msg)) viewEnquiry(); };
-  app.querySelectorAll('[data-acc]').forEach(b => b.onclick = () => saveQuotes(qs.map((q, i) => ({...q, accepted: i === +b.dataset.acc})), {status: 'confirmed'}, 'Marked as accepted'));
-  app.querySelectorAll('[data-delq]').forEach(b => b.onclick = () => saveQuotes(qs.filter((_, i) => i !== +b.dataset.delq), qs.length === 1 ? {status: 'new'} : {}, 'Quote removed'));
-  app.querySelector('#qf').onsubmit = ev => {
-    ev.preventDefault();
-    const price = app.querySelector('#qPrice').value, inc = app.querySelector('#qInc').value.trim(), err = app.querySelector('#qErr');
-    if (!(P(price) > 0)) { err.textContent = 'Add the total price.'; err.hidden = false; return; }
-    if (!inc) { err.textContent = "Add what's included."; err.hidden = false; return; }
-    saveQuotes([...qs, {date: today(), price: (P(price) / 100).toFixed(2), delivery: P(app.querySelector('#qDel').value) ? (P(app.querySelector('#qDel').value) / 100).toFixed(2) : '', includes: inc, note: app.querySelector('#qNote').value.trim(), qty: enqQty(e)}], {status: 'quoted'}, 'Quote saved. The reply message has been updated.');
-  };
-  app.querySelector('#ePrice').onclick = () => {
-    const pc = r.postcode || '';
-    if (pc && pc !== S.pd.postcode) Object.assign(S.pd, {postcode: pc, miles: '', driveMins: '', extraMins: '', congestion: false});
-    S.enqQuoting = e.id; location.hash = '#delivery';
-  };
-  const msg = () => app.querySelector('#eMsg').value;
-  const extra = [], picGrid = app.querySelector('#mailPics');
-  let payBlob = null;
-  let reading = 0;
-  const drawPics = () => {
-    if (!picGrid || !picGrid.isConnected) return;
-    picGrid.replaceChildren();
-    const withPay = !!(S.payImage && app.querySelector('#mailPay')?.checked);
-    if (withPay) { const w = document.createElement('div'); w.className = 'thumb'; const i = new Image(); i.alt = 'Payment details'; i.id = 'mailPayImg'; if (payBlob) i.src = URL.createObjectURL(payBlob); w.append(i); picGrid.append(w); }
-    extra.forEach(it => { const w = document.createElement('div'); w.className = 'thumb'; const i = new Image(); i.alt = 'Picture to send'; i.src = it.url; const x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Remove picture');
-      x.onclick = () => { URL.revokeObjectURL(it.url); extra.splice(extra.indexOf(it), 1); drawPics(); }; w.append(i, x); picGrid.append(w); });
-    const n = (withPay ? 1 : 0) + extra.length;
-    app.querySelector('#mailPicHint').textContent = n ? (withPay ? 'Your payment details picture will be sent.' : '') + (extra.length ? ' ' + extra.length + ' picture' + (extra.length > 1 ? 's' : '') + ' added.' : '') : 'No pictures will be sent.';
-    app.querySelector('#mailAdd').hidden = extra.length >= 5;
-  };
-  drawPics();
-  app.querySelector('#mailPay')?.addEventListener('change', async ev => {
-    if (ev.target.checked && !payBlob) { try { const m = await TB.signedFrom(ENQ_BUCKET, [S.payImage]); payBlob = await (await fetch(m[S.payImage])).blob(); } catch (x) {} }
-    drawPics();
-  });
-  app.querySelector('#mailPick')?.addEventListener('change', async ev => {
-    const fl = [...ev.target.files].slice(0, 5 - extra.length); ev.target.value = '';
-    reading++; const sb = app.querySelector('#eSend'); if (sb) sb.disabled = true; app.querySelector('#mailPicHint').textContent = 'Adding pictures…';
-    for (const f of fl) { try { const blob = await shrink(f); extra.push({blob, url: URL.createObjectURL(blob)}); } catch (x) { toast("One picture couldn't be read. Try a JPG or PNG."); } }
-    reading--; if (sb && !reading) sb.disabled = false;
-    drawPics();
-  });
-  const b64 = blob => new Promise((ok, no) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result).split(',')[1]); rd.onerror = no; rd.readAsDataURL(blob); });
-  app.querySelector('#eSend')?.addEventListener('click', async ev => {
-    const btn = ev.target, err = app.querySelector('#eSendErr'), fail = m => { err.textContent = m; err.hidden = false; btn.disabled = false; btn.textContent = 'Send email to ' + e.email; };
-    err.hidden = true;
-    if (!S.cal) return fail('Connect your Google account first: press Calendar and email at the bottom of the page, then try again.');
-    if (!msg().trim()) return fail('Write a message first.');
-    btn.disabled = true; btn.textContent = 'Sending…';
-    try {
-      const withPay = !!(S.payImage && app.querySelector('#mailPay')?.checked);
-      if (withPay && !payBlob) { const m = await TB.signedFrom(ENQ_BUCKET, [S.payImage]); payBlob = await (await fetch(m[S.payImage])).blob(); }
-      const attachments = [];
-      if (withPay && payBlob) attachments.push({name: "Tina's Bespoke Treats payment details.jpg", type: 'image/jpeg', data: await b64(payBlob)});
-      for (let i = 0; i < extra.length; i++) attachments.push({name: 'Picture ' + (i + 1) + '.jpg', type: 'image/jpeg', data: await b64(extra[i].blob)});
-      var d = await calPost(S.cal, {action: 'mail', to: e.email, subject: app.querySelector('#eSubj').value.trim() || "Your quote from Tina's Bespoke Treats", body: msg(), attachments});
-      if (!d.sent) { putDraft(MAIL_OK, null); return fail('Your Google connection needs a quick update before it can send emails. Press Calendar and email at the bottom of the page and follow the steps there.'); }
-    } catch (x) { return fail(x.message === 'wrong secret' ? 'Your Google connection needs updating. Press Calendar and email at the bottom of the page.' : "The email didn't send: " + x.message + '. Check your connection and try again. Your message is still here.'); }
-    putDraft(dKey, null);
-    S.enqTyping = false;
-    if (st === 'new' && qs.length) await enqSave(e.id, {status: 'quoted'});
-    toast(d.threaded ? 'Email sent to ' + e.email + ', in the same chain as their request' : 'Email sent to ' + e.email);
-    viewEnquiry();
-  });
-  app.querySelector('#eWa')?.addEventListener('click', () => { window.open('https://wa.me/' + waNumber(e.phone) + '?text=' + encodeURIComponent(msg()), '_blank', 'noopener'); addLog({mine: true, channel: 'WhatsApp', text: msg()}); putDraft(dKey, null); if (st === 'new' && qs.length) enqSave(e.id, {status: 'quoted'}); });
-  app.querySelector('#eCopy').onclick = async () => { addLog({mine: true, channel: 'Instagram', text: msg()}); putDraft(dKey, null); try { await navigator.clipboard.writeText(msg()); toast('Message copied and added to the conversation. Paste it into their Instagram messages.'); } catch (x) { const t = app.querySelector('#eMsg'); t.select(); toast('Select the message and copy it.'); } };
-  const payPick = app.querySelector('#payPick');
-  payPick.onchange = async () => {
-    const f = payPick.files[0]; if (!f) return;
-    try { const blob = await shrink(f), path = 'settings/payment-details-' + crypto.randomUUID() + '.jpg'; await TB.uploadTo(ENQ_BUCKET, path, blob);
-      const old = S.payImage; await TB.put('expenses', PAY_ID, {path}); S.payImage = path; if (old) TB.removeFrom(ENQ_BUCKET, [old]).catch(() => {}); toast('Payment details picture saved'); viewEnquiry(); }
-    catch (x) { toast("The picture didn't save. Check your connection and try again."); }
-  };
-  if (S.payImage) {
-    TB.signedFrom(ENQ_BUCKET, [S.payImage]).then(async m => { const u = m[S.payImage]; if (!u) return; app.querySelector('#payImg').src = u; payBlob = await (await fetch(u)).blob(); drawPics(); }).catch(() => {});
-    app.querySelector('#payImg').onclick = ev => ev.target.src && lightbox(ev.target.src);
-  }
-  app.querySelector('#eOrderOpen')?.addEventListener('click', () => { S.open = e.order_id; location.hash = '#order'; });
-  app.querySelector('#eOrder')?.addEventListener('click', () => {
-    const q = qs.filter(x => x.accepted).pop() || qs[qs.length - 1];
-    const ful = {collect: 'collection', post: 'post', deliver: 'delivery'}[r.receive] || '';
-    const deliveryFee = q && P(q.delivery) ? (P(q.delivery) / 100).toFixed(2) : '';
-    const d = {
-      customerName: e.name || '', email: e.email || '', phone: e.phone || '', instagram: insta ? insta[1] : '', eventDate: e.date_needed || '',
-      biscuits: true, biscuitQty: (q && q.qty) || enqQty(e), price: q ? ((P(q.price) - P(q.delivery)) / 100).toFixed(2) : '',
-      details: [e.product, q && 'Quote: ' + q.includes, r.c_theme && 'Theme: ' + r.c_theme, r.x_theme && 'Theme: ' + r.x_theme, r.c_persText && 'Personalisation: ' + r.c_persText, r.b_details, r.l_shape && 'Shape: ' + r.l_shape + (r.l_custom ? ' (' + r.l_custom + ')' : ''), r.i_shape && 'Shape: ' + r.i_shape, r.i_pipe && 'Piping: ' + r.i_pipe, r.bpackText && 'Packaging: ' + r.bpackText, r.c_more || r.l_more || r.i_more || r.x_more, r.extra].filter(Boolean).join('\n'),
-      colourScheme: r.c_colours || r.x_pref || '', allergies: allergy, cellophane: r.wrap === 'yes', windowBox: r.wrap === 'no', bow: r.wrap === 'yes' ? (r.bow === 'yes' ? 'with' : 'without') : '', bowColour: r.bowColour || '',
-      fulfilment: ful, deliveryFee, deliveryAddress: ful === 'post' || ful === 'delivery' ? enqAddress(r) : '',
-      deliveryDate: ful === 'delivery' ? (r.deliverDate || '') : '', collectionDate: ful === 'collection' ? (r.collectDate || '') : ''};
-    try { localStorage.setItem(DRAFT, JSON.stringify(d)); localStorage.setItem(FROM_ENQ, e.id); } catch (x) {}
-    location.hash = '#new-order'; toast('Customer and quote added. Check the details, then save the order.');
-  });
-  app.querySelector('#eDel').onclick = () => { app.querySelector('#edelrow').innerHTML = `<span>Delete this enquiry and its photos for good?</span><button class="danger" id="edelyes">Yes, delete it</button><button id="edelno">Keep it</button>`;
-    app.querySelector('#edelno').onclick = viewEnquiry;
-    app.querySelector('#edelyes').onclick = async () => { try { await TB.del('enquiries', e.id); TB.removeFrom(ENQ_BUCKET, files.map(f => f.path)).catch(() => {}); S.enquiries = S.enquiries.filter(x => x.id !== e.id); location.hash = '#enquiries'; toast('Enquiry deleted'); } catch (x) { toast("That didn't delete. Try again."); } }; };
-}
 
 function viewEnquiryNew() {
   const pics = [];
@@ -1033,7 +896,7 @@ async function load() {
     const pay = e.find(r => r.id === PAY_ID); S.payImage = pay && pay.data && pay.data.path || '';
     const shop = e.find(r => r.id === SHOP_ID); S.rules = shop && shop.data && Array.isArray(shop.data.rules) ? shop.data.rules : DEFAULT_RULES;
     S.orders = o.map(r => ({...r.data, id: r.id})); S.expenses = e.filter(r => r.id !== CAL_ID && r.id !== PAY_ID && r.id !== SHOP_ID).map(r => ({...r.data, id: r.id})); S.failed = false;
-    await loadEnquiries(); checkEnquiryMail();
+    await loadEnquiries();
   } catch (x) {
     if (x.status === 401) { await TB.signOut(); S.orders = []; S.expenses = []; S.db = null; showShell(false); return; }
     S.failed = true;
