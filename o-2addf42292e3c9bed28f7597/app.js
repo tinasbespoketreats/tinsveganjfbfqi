@@ -117,7 +117,7 @@ function viewOrder() {
   <section class="card detail">
     ${item('Email', o.email)}${item('Instagram', o.instagram)}${item('Phone', o.phone)}${item('Make on', fmt(o.makeDate))}${item('Post on', fmt(oldPostDate(o)))}${item(h.label === 'Post' ? 'Post on' : h.label === 'Deliver' ? 'Hand delivery' : h.label, [fmt(h.date), h.time].filter(Boolean).join(' at '))}
     ${item(o.fulfilment === 'post' ? 'Postal address' : 'Delivery address', sendsOut(o) && o.deliveryAddress)}${item('Delivery location', o.fulfilment === 'delivery' && o.deliveryLocation)}${o.trackingNumber ? `<div><h3>Tracking number</h3>${esc(o.trackingNumber)}<br><a class="small" href="https://www.royalmail.com/track-your-item#/tracking-results/${encodeURIComponent(o.trackingNumber.replace(/\s+/g, ''))}" target="_blank" rel="noopener">Track on Royal Mail</a></div>` : ''}
-    ${item('Dietary preference', o.dietary)}${item('Colour scheme', o.colourScheme)}${item('Packaging', o.fulfilment === 'post' ? ['Sealed in cellophane for posting', o.windowBox ? 'in a windowed box' : '', !o.windowBox && o.bow === 'with' ? 'with a ' + (o.bowColour || '') + ' bow' : ''].filter(Boolean).join(', ') : o.windowBox ? 'No wrapping, just a windowed box' : [o.cellophane ? 'Wrapped in cellophane' : 'No cellophane', o.bow === 'with' ? 'with a ' + (o.bowColour || '') + ' bow' : o.bow === 'without' ? 'without a bow' : ''].filter(Boolean).join(', '))}
+    ${item("What's in it", o.productInfo)}${item('Dietary preference', o.dietary)}${item('Colour scheme', o.colourScheme)}${item('Packaging', o.fulfilment === 'post' ? ['Sealed in cellophane for posting', o.windowBox ? 'in a windowed box' : '', !o.windowBox && o.bow === 'with' ? 'with a ' + (o.bowColour || '') + ' bow' : ''].filter(Boolean).join(', ') : o.windowBox ? 'No wrapping, just a windowed box' : [o.cellophane ? 'Wrapped in cellophane' : 'No cellophane', o.bow === 'with' ? 'with a ' + (o.bowColour || '') + ' bow' : o.bow === 'without' ? 'without a bow' : ''].filter(Boolean).join(', '))}
     ${item('Deposit paid on', s.deposit ? fmt(o.depositDate) : '')}${item('Paid in full on', o.balancePaid ? fmt(o.balancePaidDate) : '')}${item('Balance due on', s.outstanding ? fmt(dueDate(o)) : '')}
     <div class="full" style="grid-column:1/-1"><h3>Theme, design and ideas</h3>${esc(o.details) || '<span class="muted">Nothing added.</span>'}</div>
     ${(o.costs || []).length ? `<div style="grid-column:1/-1"><h3>Expenses on this order</h3>${o.costs.map(c => esc([c.type, c.item].filter(Boolean).join(' – ')) + ': ' + gbp(P(c.amount))).join('\n')}</div>` : ''}
@@ -1012,6 +1012,7 @@ function shopCard() {
   const waiting = [...new Set(S.orders.filter(o => o.stripeId && o.needsDates && !o.handedOver).map(o => o.product))];
   const row = (r, i) => `<div class="card stack shoprule" data-i="${i}" style="padding:12px">
     <div class="f"><label>Product name has the words</label><input type="text" class="rmatch" value="${esc(r.match || '')}" placeholder="e.g. Christmas"></div>
+    <div class="f"><label>What's in it (short)</label><input type="text" class="rinfo" value="${esc(r.info || '')}" placeholder="e.g. 8 biscuits, 4 piping bags, 2 sprinkle packets"></div>
     <div class="f"><label>Make day</label><input type="date" class="rmake" value="${esc(r.make || '')}"></div>
     <div class="f"><label>Posted orders go out on</label><input type="date" class="rpost" value="${esc(r.post || '')}"></div>
     <div class="f"><label>Collection day</label><input type="date" class="rcollect" value="${esc(r.collect || '')}"></div>
@@ -1045,9 +1046,9 @@ function wireShop(q) {
         if (m2 && r) m2.innerHTML = r.ok ? `Last checked just now: <b>${r.found}</b> paid website order${r.found === 1 ? '' : 's'} in Stripe since 1 November${r.added ? `, <b>${r.added} new</b> added` : ', all already in your order book'}.` : `<span class="neg">Stripe didn't answer: ${esc(r.error)}.</span> Try again in a minute. If it keeps happening, tell Claude.`; } }
     catch (x) { st.textContent = "Google didn't answer. Try again in a moment."; } };
   q('stripeCheck')?.addEventListener('click', check); check();
-  const read = () => [...app.querySelectorAll('.shoprule')].map(c => ({match: c.querySelector('.rmatch').value.trim(), make: c.querySelector('.rmake').value, post: c.querySelector('.rpost').value,
+  const read = () => [...app.querySelectorAll('.shoprule')].map(c => ({match: c.querySelector('.rmatch').value.trim(), info: c.querySelector('.rinfo').value.trim(), make: c.querySelector('.rmake').value, post: c.querySelector('.rpost').value,
     collect: c.querySelector('.rcollect').value, collectTime: c.querySelector('.rtime').value.trim()})).filter(r => r.match);
-  q('ruleAdd').onclick = () => { S.rules = [...read(), {match: '', make: '', post: '', collect: '', collectTime: ''}]; viewCalendar(); setTimeout(() => { const all = app.querySelectorAll('.rmatch'); all[all.length - 1]?.focus(); }, 0); };
+  q('ruleAdd').onclick = () => { S.rules = [...read(), {match: '', info: '', make: '', post: '', collect: '', collectTime: ''}]; viewCalendar(); setTimeout(() => { const all = app.querySelectorAll('.rmatch'); all[all.length - 1]?.focus(); }, 0); };
   app.querySelectorAll('.rdel').forEach(b => b.onclick = () => { b.closest('.shoprule').remove(); });
   q('ruleSave').onclick = async e => {
     e.target.disabled = true; q('ruleMsg').textContent = 'Saving…';
@@ -1060,7 +1061,7 @@ function wireShop(q) {
         if (!(nd.postDate || nd.collectionDate) && (o.postDate || o.collectionDate) && !o.needsDates) continue;
         await TB.put('orders', id, {...d, ...nd, updatedAt: new Date().toISOString()}); moved.push(id);
       }
-      await load(); if (moved.length) calSync(S.orders.filter(o => moved.includes(o.id)));
+      await load(); if (moved.length) calSync(S.orders.filter(o => moved.includes(o.id))); importStripe();
       toast(moved.length ? 'Dates saved. ' + moved.length + ' website order' + (moved.length > 1 ? 's' : '') + ' updated.' : 'Dates saved');
       viewCalendar();
     } catch (x) { q('ruleMsg').textContent = "That didn't save. Check your connection and try again."; e.target.disabled = false; }
@@ -1072,9 +1073,14 @@ function wireShop(q) {
 const STRIPE_FROM = Date.parse('2026-11-01T00:00:00Z');
 // Dates for each product sold on the website. Tina sets these in the order book (Calendar page → Website orders).
 // A rule matches when the Stripe product name contains its words, so one rule can cover a whole range.
+const XMAS = {make: '2026-12-14', post: '2026-12-15', collect: '2026-12-18', collectTime: '1pm to 7pm'};
+// First match wins, so the most specific words come first. "info" is the short "what's in it", as on the website.
 const DEFAULT_RULES = [
-  {match: 'Christmas', make: '2026-12-14', post: '2026-12-15', collect: '2026-12-18', collectTime: '1pm to 7pm'},
-  {match: 'Santa', make: '2026-12-14', post: '2026-12-15', collect: '2026-12-18', collectTime: '1pm to 7pm'}
+  {match: 'decorating', ...XMAS, info: '8 Christmas biscuits, 4 piping bags of royal icing (beige, red, green and white), 2 packets of festive sprinkles, in a gift box.'},
+  {match: 'paint', ...XMAS, info: '4 biscuits: lined letter biscuits to write to Santa and Christmas biscuits to paint, with edible paint palette, edible pens and a paint brush, activity card and gift box. Each biscuit individually wrapped.'},
+  {match: 'Letter to Santa', ...XMAS, info: 'Lined letter biscuits to write to Santa, with edible pens, in a gift box. Each biscuit individually wrapped.'},
+  {match: 'Christmas', ...XMAS},
+  {match: 'Santa', ...XMAS}
 ];
 // Stripe's fee for a standard UK card: 1.5% + 20p (Stripe UK pricing). Premium and non-UK cards cost a little more;
 // the amount can be corrected in the order, and it is then kept.
@@ -1115,6 +1121,7 @@ async function importStripeNow() {
         if ((nd.postDate || nd.collectionDate) && !(nd.makeDate === (o.makeDate || '') && nd.postDate === (o.postDate || '') && nd.collectionDate === (o.collectionDate || '') && nd.collectionTime === (o.collectionTime || ''))) { Object.assign(patch, nd); moved.push(id); }
       }
       if (o.fulfilment === 'post' && !o.cellophane) patch.cellophane = true;
+      const info = (ruleFor(o.product) || {}).info || ''; if (info && info !== (o.productInfo || '')) patch.productInfo = info;
       if (!o.stripeFee) { patch.costs = [...(o.costs || []), feeLine((parseFloat(o.price) || 0) + (parseFloat(o.deliveryFee) || 0))]; patch.stripeFee = true; }
       if (!Object.keys(patch).length) continue;
       await TB.put('orders', id, {...rec, ...patch, updatedAt: new Date().toISOString()}); fixed++;
@@ -1131,7 +1138,7 @@ async function importStripeNow() {
         details: ['Paid online through Stripe on ' + fmt(paid.slice(0, 10)) + '.', ...carriage.map(i => i.name), ...x.fields.filter(f => f.value).map(f => f.label + ': ' + f.value)].join('\n'),
         price: (x.total - fee).toFixed(2), deliveryFee: fee ? fee.toFixed(2) : '', balancePaid: true, balancePaidDate: paid.slice(0, 10),
         fulfilment: post ? 'post' : 'collection', deliveryAddress: x.address, status: 'Confirmed', createdAt: paid, updatedAt: new Date().toISOString()};
-      const o = {...base, ...ruleDates(base, ruleFor(items), picked), costs: [feeLine(x.total)], stripeFee: true, cellophane: post};
+      const o = {...base, ...ruleDates(base, ruleFor(items), picked), costs: [feeLine(x.total)], stripeFee: true, cellophane: post, productInfo: (ruleFor(items) || {}).info || ''};
       await TB.put('orders', await stripeUuid(x.id), o);
       added.push(o);
     }
