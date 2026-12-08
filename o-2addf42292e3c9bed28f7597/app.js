@@ -396,15 +396,30 @@ async function postcodeAt(p) {
   if (!r.ok) throw new Error('lookup');
   const d = (await r.json()).result; return {lat: d.latitude, lon: d.longitude, postcode: d.postcode};
 }
+// Find somewhere from a full postcode, the first half of one (e.g. E17), a town or area (e.g. Walthamstow), or an address with any of these in it.
+const FULL_PC = /\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b/i, OUT_PC = /\b([A-Z]{1,2}\d[A-Z\d]?)(?:\s*\d[A-Z]?)?\s*$|^\s*([A-Z]{1,2}\d[A-Z\d]?)\b/i;
+async function getJson(url) { const r = await fetch(url); if (r.status === 404) return null; if (!r.ok) throw new Error('lookup'); return (await r.json()).result; }
+async function placeAt(text) {
+  const t = text.trim(), full = t.match(FULL_PC);
+  if (full) { try { return {...await postcodeAt(full[1] + full[2]), exact: true}; } catch (e) { if (e.code !== 'nf') throw e; } }
+  const out = t.match(OUT_PC), oc = out && (out[1] || out[2]).toUpperCase();
+  if (oc) { const d = await getJson('https://api.postcodes.io/outcodes/' + encodeURIComponent(oc)); if (d && d.latitude) return {lat: d.latitude, lon: d.longitude, postcode: d.outcode, exact: false}; }
+  for (const part of [t, ...t.split(',').map(x => x.trim()).reverse()].filter(Boolean)) {
+    const list = await getJson('https://api.postcodes.io/places?limit=10&q=' + encodeURIComponent(part.replace(/[^\w\s'-]/g, ' ').trim()));
+    const ok = (list || []).filter(x => x.latitude), hit = ok.find(x => (x.name_1 || '').toLowerCase() === part.toLowerCase()) || ok[0];
+    if (hit) return {lat: hit.latitude, lon: hit.longitude, postcode: hit.name_1 + (hit.county_unitary || hit.district_borough ? ', ' + (hit.county_unitary || hit.district_borough) : ''), exact: false};
+  }
+  const e = new Error('not found'); e.code = 'nf'; throw e;
+}
 const mapsUrl = pc => 'https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=' + encodeURIComponent(PRICING.car.home) + '&destination=' + encodeURIComponent(PRICING.car.home) + '&waypoints=' + encodeURIComponent(pc);
 function viewDelivery() {
   const q = S.pd, c = PRICING.car, enq = S.enqQuoting && S.enquiries.find(x => x.id === S.enqQuoting);
   app.innerHTML = `${enq ? `<p><a href="#enquiry/${esc(enq.id)}">&larr; Back to ${esc(enq.name || 'the enquiry')}</a></p>` : ''}<h2>Delivery price</h2>
-  <p class="hint">Work out what to charge for a hand delivery. Type the postcode and press <b>Work out miles</b>. The answer appears underneath.</p>
+  <p class="hint">Work out what to charge for a hand delivery. Type a postcode, part of one, or a town, and press <b>Work out miles</b>. The answer appears underneath.</p>
   <form id="df" novalidate>
   <fieldset><legend>Where to</legend>
     <div class="full qcar">
-      <div class="f"><label for="qpc">Delivery postcode</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="qpc" autocomplete="off" autocapitalize="characters" placeholder="e.g. EN1 3PL" value="${esc(q.postcode)}" style="flex:1 1 auto"><button type="button" id="qfind">Work out miles</button></div></div>
+      <div class="f"><label for="qpc">Postcode, part of one, or town</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="qpc" autocomplete="off" placeholder="e.g. E17, Walthamstow or EN1 3PL" value="${esc(q.postcode)}" style="flex:1 1 auto"><button type="button" id="qfind">Work out miles</button></div><span class="hint">You don't need the full postcode or address. The first half of a postcode (like E17) or a town or area (like Walthamstow) is enough.</span></div>
       <p class="err" id="qcarErr" role="alert" hidden></p>
       <div class="f"><label for="qmiles">Miles there and back</label><input type="number" id="qmiles" min="0" step="0.1" inputmode="decimal" value="${esc(q.miles)}"><span class="hint" id="qmhint">From ${esc(c.home)} to the customer and back. You can type your own miles.</span></div>
       <div class="f"><label for="qmins">Minutes driving there</label><input type="number" id="qmins" min="0" step="1" inputmode="numeric" value="${esc(q.driveMins)}"><span class="hint">One way only. You can type your own time.</span></div>
@@ -429,16 +444,16 @@ function viewDelivery() {
   f.addEventListener('change', e => { if (e.target.type === 'checkbox') f.dispatchEvent(new Event('input')); });
   const findMiles = async () => {
     const err = f.querySelector('#qcarErr'), btn = f.querySelector('#qfind'), pc = f.querySelector('#qpc').value.trim(); err.hidden = true;
-    if (!pc) { err.textContent = 'Type the delivery postcode first.'; err.hidden = false; return; }
+    if (!pc) { err.textContent = 'Type a postcode, part of one, or a town first.'; err.hidden = false; return; }
     btn.disabled = true; btn.textContent = 'Working it out…';
     try {
       homeAt.v ||= await postcodeAt(c.home);
-      const dest = await postcodeAt(pc), miles = roundTripMiles(homeAt.v, dest), inZone = inCongestionZone(dest);
+      const dest = await placeAt(pc), miles = roundTripMiles(homeAt.v, dest), inZone = inCongestionZone(dest);
       f.querySelector('#qpc').value = dest.postcode; f.querySelector('#qmiles').value = miles;
       f.querySelector('#qmins').value = driveMinsThere(homeAt.v, dest); f.querySelector('#qcc').checked = inZone;
-      f.querySelector('#qmhint').innerHTML = `About ${miles} miles from ${esc(c.home)} to ${esc(dest.postcode)} and back. <a href="${esc(mapsUrl(dest.postcode))}" target="_blank" rel="noopener">Check the route on Google Maps</a> and type the exact miles and minutes if you like.${inZone ? ' <b>This address is in the Congestion Charge zone</b>, so the charge has been ticked. Untick it if you deliver outside charging hours.' : ''}`;
+      f.querySelector('#qmhint').innerHTML = `About ${miles} miles from ${esc(c.home)} to ${esc(dest.postcode)} and back.${dest.exact ? '' : ' <b>Worked out to the middle of this area</b>, so it\'s a close estimate. That\'s fine for a quote.'} <a href="${esc(mapsUrl(dest.exact ? dest.postcode : dest.postcode + ', UK'))}" target="_blank" rel="noopener">Check the route on Google Maps</a> and type the exact miles and minutes if you like.${inZone ? ' <b>This address is in the Congestion Charge zone</b>, so the charge has been ticked. Untick it if you deliver outside charging hours.' : ''}`;
       f.dispatchEvent(new Event('input'));
-    } catch (x) { err.textContent = x.code === 'nf' ? "That postcode wasn't found. Check it and try again." : "The miles couldn't be worked out. Check your connection, or type the miles yourself."; err.hidden = false; }
+    } catch (x) { err.textContent = x.code === 'nf' ? "That place wasn't found. Check the spelling, or try the first half of the postcode (like E17)." : "The miles couldn't be worked out. Check your connection, or type the miles yourself."; err.hidden = false; }
     btn.disabled = false; btn.textContent = 'Work out miles';
   };
   f.querySelector('#qfind').onclick = findMiles;
@@ -448,7 +463,7 @@ function viewDelivery() {
 function showDelivery() {
   const q = S.pd, c = PRICING.car, out = app.querySelector('#dres'), key = JSON.stringify(q); if (!out || out.dataset.key === key) return; out.dataset.key = key;
   const r = deliveryPrice(q), enq = S.enqQuoting && S.enquiries.find(x => x.id === S.enqQuoting);
-  if (!r.miles) { out.innerHTML = `<div class="empty">Type the delivery postcode and press <b>Work out miles</b>, or type the miles yourself.</div>`; return; }
+  if (!r.miles) { out.innerHTML = `<div class="empty">Type a postcode, part of one, or a town and press <b>Work out miles</b>, or type the miles yourself.</div>`; return; }
   const row = (k, v, cls = '') => `<div class="${cls}"><span>${k}</span><span>${v}</span></div>`;
   const pence = p => (p / 100).toFixed(2);
   out.innerHTML = `<section class="answer" aria-label="The answer">
@@ -471,7 +486,7 @@ function showDelivery() {
   out.querySelector('#dOrder').onclick = () => {
     let d = {}; try { d = JSON.parse(localStorage.getItem(DRAFT)) || {}; } catch (e) {}
     const costName = `Petrol (${r.miles} miles)${r.cc ? ' and Congestion Charge' : ''}`;
-    Object.assign(d, {fulfilment: 'delivery', deliveryFee: pence(r.total), deliveryAddress: d.deliveryAddress || (q.postcode ? q.postcode.toUpperCase() : ''),
+    Object.assign(d, {fulfilment: 'delivery', deliveryFee: pence(r.total), deliveryAddress: d.deliveryAddress || (q.postcode || ''),
       costs: [...(d.costs || []).filter(x => !/^Petrol/.test(x.item || '')), {item: costName, amount: pence(r.cost)}]});
     try { localStorage.setItem(DRAFT, JSON.stringify(d)); } catch (e) {}
     location.hash = '#new-order'; toast('Delivery added. Fill in the customer, treats and dates.');
