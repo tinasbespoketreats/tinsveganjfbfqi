@@ -230,7 +230,7 @@ function ansDate(v) {
 function viewEnquiries() {
   navBadge();
   if (S.enqMissing) { app.innerHTML = `${dataNote()}<h2>Enquiries</h2><div class="notice warn"><span>Enquiries can't be loaded yet. Check your connection and reload the page.</span></div>`; return; }
-  if (!['Waiting', 'Made into orders', 'All'].includes(S.enqFilter)) S.enqFilter = 'Waiting';
+  if (!['Waiting', 'Done', 'All'].includes(S.enqFilter)) S.enqFilter = 'Waiting';
   const q = S.enqQ.toLowerCase();
   const list = S.enquiries
     .filter(e => S.enqFilter === 'All' || (S.enqFilter === 'Waiting' ? !enqDone(e) : enqDone(e)))
@@ -239,9 +239,9 @@ function viewEnquiries() {
   const waiting = S.enquiries.filter(e => !enqDone(e)).length;
   app.innerHTML = `${dataNote()}<div class="row between"><h2>Enquiries</h2><a class="btn" href="#enquiry-new">Quick add</a></div>
   <div class="row"><input type="search" id="eq" aria-label="Search enquiries" placeholder="Search name, reference, product…" value="${esc(S.enqQ)}" style="flex:1 1 200px">
-  <select id="ef" aria-label="Show" style="flex:0 1 190px">${['Waiting', 'Made into orders', 'All'].map(s => `<option ${s === S.enqFilter ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+  <select id="ef" aria-label="Show" style="flex:0 1 190px">${['Waiting', 'Done', 'All'].map(s => `<option ${s === S.enqFilter ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
   <p class="muted small">${waiting ? waiting + ' waiting' : 'Nothing waiting.'}</p>
-  <div class="stack" id="elist">${list.length ? list.map(e => `<button class="docket" data-enq="${esc(e.id)}">${dateTab(e.date_needed)}<div style="min-width:0"><strong>${esc(e.name || 'No name')}</strong> ${enqDone(e) ? '<span class="pill done">Order made</span>' : '<span class="pill st-new">New</span>'}
+  <div class="stack" id="elist">${list.length ? list.map(e => `<button class="docket" data-enq="${esc(e.id)}">${dateTab(e.date_needed)}<div style="min-width:0"><strong>${esc(e.name || 'No name')}</strong> ${e.order_id ? '<span class="pill done">Order made</span>' : enqDone(e) ? '<span class="pill">Done</span>' : '<span class="pill st-new">New</span>'}
       <div class="muted small">${esc(e.product || 'Product not given')} · ${esc(enqRef(e))} · received ${ago(e.created_at)}</div></div></button>`).join('')
     : `<div class="empty">${S.enquiries.length ? 'No enquiries here. Try "All".' : 'No enquiries yet. They appear here by themselves when someone fills in your quote form.'}</div>`}</div>`;
   const qi = app.querySelector('#eq'); qi.oninput = () => { S.enqQ = qi.value; const at = qi.selectionStart; viewEnquiries(); const n = app.querySelector('#eq'); n.focus(); n.setSelectionRange(at, at); };
