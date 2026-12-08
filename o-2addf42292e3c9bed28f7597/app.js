@@ -18,6 +18,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 // An order made from an enquiry keeps that enquiry's reference; a website (Stripe) order uses TBT-, the same as its confirmation email.
 const enqRef = e => 'ENQ-' + String(e && e.id || '').replace(/[^a-z0-9]/gi, '').slice(0, 6).toUpperCase();
 const orderRef = o => { if (!o) return ''; const e = (S.enquiries || []).find(x => x.order_id === o.id); if (e) return enqRef(e); if (o.enquiryRef) return o.enquiryRef; if (o.stripeId) return 'TBT-' + String(o.stripeId).replace(/^cs_(live|test)_/, '').replace(/[^a-z0-9]/gi, '').slice(-6).toUpperCase(); return ''; };
+const orderEnq = o => { const en = (S.enquiries || []).find(x => x.order_id === o.id || (o.enquiryId && x.id === o.enquiryId)); return en && (en.files || []).length ? en : null; };
 const refTag = r => r ? ` <span class="pill">Ref ${esc(r)}</span>` : '';
 const isWeb = o => !!(o && (o.stripeId || o.source === 'Website (Stripe)')), WEB_PILL = '<span class="pill web">Website order</span>';
 const fmt = (s, o = {day: 'numeric', month: 'short', year: 'numeric'}) => s ? new Date(s + 'T12:00:00').toLocaleDateString('en-GB', o) : '';
@@ -128,8 +129,12 @@ function viewOrder() {
     ${(o.costs || []).length ? `<div style="grid-column:1/-1"><h3>Expenses on this order</h3>${o.costs.map(c => esc([c.type, c.item].filter(Boolean).join(' – ')) + ': ' + gbp(P(c.amount))).join('\n')}</div>` : ''}
   </section>
   ${(o.images || []).length ? `<section class="card"><h3>Images</h3><div class="thumbs" id="orderImgs"></div></section>` : ''}
+  ${(() => { const en = orderEnq(o); return en ? `<section class="card"><h3>Photos from their enquiry (${en.files.length})</h3><div class="thumbs" id="orderEnqImgs"></div><p class="hint"><a href="#enquiry/${esc(en.id)}">Open their enquiry</a></p></section>` : ''; })()}
   <div class="row" id="delrow"><button class="danger" id="del">Delete order</button></div>`;
   const box = app.querySelector('#orderImgs');
+  const eBox = app.querySelector('#orderEnqImgs'), en = orderEnq(o);
+  if (eBox && en) { const fl = en.files, els = fl.map(f => { const w = document.createElement('div'); w.className = 'thumb'; if (/\.(pdf|svg)$/i.test(f.path)) { const a = document.createElement('a'); a.textContent = f.name || 'File'; a.target = '_blank'; a.rel = 'noopener'; w.append(a); eBox.append(w); return a; } const i = new Image(); i.alt = f.label || 'Customer photo'; i.onclick = () => i.src && lightbox(i.src); w.append(i); eBox.append(w); return i; });
+    TB.signedFrom(ENQ_BUCKET, fl.map(f => f.path)).then(m => fl.forEach((f, n) => { if (!m[f.path]) return; if (els[n].tagName === 'A') els[n].href = m[f.path]; else els[n].src = m[f.path]; })).catch(() => toast("Photos couldn't load. Check your connection.")); }
   if (box) { const shown = o.images.map(() => { const w = document.createElement('div'); w.className = 'thumb'; const i = new Image(); i.alt = 'Order image'; i.onclick = () => i.src && lightbox(i.src); w.append(i); box.append(w); return i; });
     signedUrls(o.images).then(m => o.images.forEach((p, n) => { if (m[p]) shown[n].src = m[p]; })).catch(() => toast("Images couldn't load. Check your connection.")); }
   const upd = async (patch, msg) => { try { await S.db.doc('orders/' + o.id).update({...patch, updatedAt: new Date().toISOString()}); toast(msg); calSync([S.orders.find(x => x.id === o.id)]); } catch (e) { toast("That didn't save. Check your connection and try again."); } };
