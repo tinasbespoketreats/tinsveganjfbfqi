@@ -117,7 +117,7 @@ function viewOrder() {
   <section class="card detail">
     ${item('Email', o.email)}${item('Instagram', o.instagram)}${item('Phone', o.phone)}${item('Make on', fmt(o.makeDate))}${item('Post on', fmt(oldPostDate(o)))}${item(h.label === 'Post' ? 'Post on' : h.label === 'Deliver' ? 'Hand delivery' : h.label, [fmt(h.date), h.time].filter(Boolean).join(' at '))}
     ${item(o.fulfilment === 'post' ? 'Postal address' : 'Delivery address', sendsOut(o) && o.deliveryAddress)}${item('Delivery location', o.fulfilment === 'delivery' && o.deliveryLocation)}${o.trackingNumber ? `<div><h3>Tracking number</h3>${esc(o.trackingNumber)}<br><a class="small" href="https://www.royalmail.com/track-your-item#/tracking-results/${encodeURIComponent(o.trackingNumber.replace(/\s+/g, ''))}" target="_blank" rel="noopener">Track on Royal Mail</a></div>` : ''}
-    ${item('Dietary preference', o.dietary)}${item('Colour scheme', o.colourScheme)}${item('Packaging', o.windowBox ? 'No wrapping, just a windowed box' : [o.cellophane ? 'Wrapped in cellophane' : 'No cellophane', o.bow === 'with' ? 'with a ' + (o.bowColour || '') + ' bow' : o.bow === 'without' ? 'without a bow' : ''].filter(Boolean).join(', '))}
+    ${item('Dietary preference', o.dietary)}${item('Colour scheme', o.colourScheme)}${item('Packaging', o.fulfilment === 'post' ? ['Sealed in cellophane for posting', o.windowBox ? 'in a windowed box' : '', !o.windowBox && o.bow === 'with' ? 'with a ' + (o.bowColour || '') + ' bow' : ''].filter(Boolean).join(', ') : o.windowBox ? 'No wrapping, just a windowed box' : [o.cellophane ? 'Wrapped in cellophane' : 'No cellophane', o.bow === 'with' ? 'with a ' + (o.bowColour || '') + ' bow' : o.bow === 'without' ? 'without a bow' : ''].filter(Boolean).join(', '))}
     ${item('Deposit paid on', s.deposit ? fmt(o.depositDate) : '')}${item('Paid in full on', o.balancePaid ? fmt(o.balancePaidDate) : '')}${item('Balance due on', s.outstanding ? fmt(dueDate(o)) : '')}
     <div class="full" style="grid-column:1/-1"><h3>Theme, design and ideas</h3>${esc(o.details) || '<span class="muted">Nothing added.</span>'}</div>
     ${(o.costs || []).length ? `<div style="grid-column:1/-1"><h3>Expenses on this order</h3>${o.costs.map(c => esc([c.type, c.item].filter(Boolean).join(' – ')) + ': ' + gbp(P(c.amount))).join('\n')}</div>` : ''}
@@ -610,6 +610,7 @@ function viewForm(o) {
   </fieldset>
   <fieldset><legend>Packaging</legend>
     <label class="tick"><input type="checkbox" id="windowBox" name="windowBox" ${o.windowBox ? 'checked' : ''}>No wrapping, just a windowed box</label>
+    <p class="small" id="postCello" hidden><b>Posted orders are always sealed in cellophane.</b> This is added by itself.</p>
     <div id="wrapBox" class="full wrapbox">
     <label class="tick"><input type="checkbox" id="cellophane" name="cellophane" ${o.cellophane ? 'checked' : ''}>Wrapped in cellophane</label>
     <div class="f"><span class="lab">Bow</span><div class="choices"><label class="tick"><input type="radio" name="bow" id="bowWith" value="with" ${o.bow === 'with' ? 'checked' : ''}>With a bow</label><label class="tick"><input type="radio" name="bow" id="bowWithout" value="without" ${o.bow === 'without' ? 'checked' : ''}>Without a bow</label></div></div>
@@ -656,6 +657,7 @@ function viewForm(o) {
   (o.costs?.length ? o.costs : [{}]).forEach(addLine);
   const read = () => { const d = Object.fromEntries(new FormData(f)); ['biscuits', 'cupcakes', 'cellophane', 'windowBox'].forEach(k => d[k] = !!f[k].checked);
     if (d.windowBox) { d.cellophane = false; d.bow = ''; d.bowColour = ''; }
+    if (d.fulfilment === 'post') d.cellophane = true; // every posted order is sealed in cellophane
     d.costs = [...linesEl.children].map(l => ({type: l.querySelector('select').value, item: l.querySelector('input[type=text]').value.trim(), amount: l.querySelector('input[type=number]').value})).filter(c => c.item || c.amount);
     const p = d.payment; d.balancePaid = p === 'paid'; d.balancePaidDate = p === 'paid' ? d.paidDate : '';
     if (p === 'none') { d.deposit = ''; d.depositDate = ''; }
@@ -673,6 +675,7 @@ function viewForm(o) {
     f.querySelector('#paidBox').hidden = pm !== 'paid';
     f.querySelector('#dueHint').textContent = pm === 'paid' ? '' : d.eventDate ? 'The rest is due on the event date, ' + fmt(d.eventDate) + '.' : 'The rest is due on the event date.';
     f.querySelector('#wrapBox').hidden = d.windowBox;
+    f.querySelector('#postCello').hidden = d.fulfilment !== 'post'; if (d.fulfilment === 'post') f.cellophane.checked = true;
     f.querySelector('#bowBox').hidden = d.bow !== 'with';
     f.querySelector('#sendBox').style.display = sendsOut(d) ? 'grid' : 'none';
     f.querySelector('#handBox').style.display = d.fulfilment === 'delivery' ? 'contents' : 'none';
@@ -1102,19 +1105,19 @@ async function importStripeNow() {
     const d = await calPost(S.cal, {action: 'stripe', since: STRIPE_FROM});
     const have = new Set(S.orders.map(o => o.stripeId).filter(Boolean)), added = [];
     let fixed = 0;
-    // Keep website orders on their product's current dates (unless Tina changed that order's dates by hand).
+    // Keep every website order up to date, one save per order:
+    // its product's current dates (unless Tina changed that order's dates by hand), cellophane when posted, and the Stripe fee.
     const moved = [];
-    for (const o of S.orders.filter(o => o.stripeId && o.datesFromRule && !o.handedOver)) {
-      const nd = ruleDates(o, ruleFor(o.product), ''), {id, ...d} = o;
-      if (!(nd.postDate || nd.collectionDate)) continue;
-      if (nd.makeDate === (o.makeDate || '') && nd.postDate === (o.postDate || '') && nd.collectionDate === (o.collectionDate || '') && nd.collectionTime === (o.collectionTime || '')) continue;
-      await TB.put('orders', id, {...d, ...nd, updatedAt: new Date().toISOString()}); moved.push(id); fixed++;
-    }
-    // Website orders brought in before Stripe fees were added get their fee now (once).
-    for (const o of S.orders.filter(o => o.stripeId && !o.stripeFee)) {
-      const {id, ...d} = o, total = (parseFloat(o.price) || 0) + (parseFloat(o.deliveryFee) || 0);
-      await TB.put('orders', id, {...d, costs: [...(o.costs || []), feeLine(total)], stripeFee: true, updatedAt: new Date().toISOString()});
-      fixed++;
+    for (const o of S.orders.filter(o => o.stripeId)) {
+      const {id, ...rec} = o, patch = {};
+      if (o.datesFromRule && !o.handedOver) {
+        const nd = ruleDates(o, ruleFor(o.product), '');
+        if ((nd.postDate || nd.collectionDate) && !(nd.makeDate === (o.makeDate || '') && nd.postDate === (o.postDate || '') && nd.collectionDate === (o.collectionDate || '') && nd.collectionTime === (o.collectionTime || ''))) { Object.assign(patch, nd); moved.push(id); }
+      }
+      if (o.fulfilment === 'post' && !o.cellophane) patch.cellophane = true;
+      if (!o.stripeFee) { patch.costs = [...(o.costs || []), feeLine((parseFloat(o.price) || 0) + (parseFloat(o.deliveryFee) || 0))]; patch.stripeFee = true; }
+      if (!Object.keys(patch).length) continue;
+      await TB.put('orders', id, {...rec, ...patch, updatedAt: new Date().toISOString()}); fixed++;
     }
     for (const x of d.sessions || []) {
       if (have.has(x.id)) continue;
@@ -1128,7 +1131,7 @@ async function importStripeNow() {
         details: ['Paid online through Stripe on ' + fmt(paid.slice(0, 10)) + '.', ...carriage.map(i => i.name), ...x.fields.filter(f => f.value).map(f => f.label + ': ' + f.value)].join('\n'),
         price: (x.total - fee).toFixed(2), deliveryFee: fee ? fee.toFixed(2) : '', balancePaid: true, balancePaidDate: paid.slice(0, 10),
         fulfilment: post ? 'post' : 'collection', deliveryAddress: x.address, status: 'Confirmed', createdAt: paid, updatedAt: new Date().toISOString()};
-      const o = {...base, ...ruleDates(base, ruleFor(items), picked), costs: [feeLine(x.total)], stripeFee: true};
+      const o = {...base, ...ruleDates(base, ruleFor(items), picked), costs: [feeLine(x.total)], stripeFee: true, cellophane: post};
       await TB.put('orders', await stripeUuid(x.id), o);
       added.push(o);
     }
