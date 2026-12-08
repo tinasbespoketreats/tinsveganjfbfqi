@@ -146,12 +146,40 @@ function viewOrder() {
 /* ---------- enquiries ---------- */
 // Enquiries from the website quote form, plus ones Tina adds herself from Instagram, WhatsApp, email or phone.
 const ENQ_BUCKET = 'enquiry-uploads', FROM_ENQ = 'tina-from-enquiry';
-const ENQ_STATUS = {new: 'New', quoted: 'Quoted', changed: 'Changed', confirmed: 'Confirmed', lost: 'Lost', past: 'Past'};
-const ENQ_OPEN = ['new', 'changed', 'quoted'];
+const ENQ_STATUS = {new: 'New', replied: 'Replied', quoted: 'Quoted', changed: 'Changed', confirmed: 'Confirmed', lost: 'Lost', past: 'Past'};
+const ENQ_OPEN = ['new', 'replied', 'changed', 'quoted'];
 const ENQ_SOURCES = {website: 'Website', jotform: 'Jotform', instagram: 'Instagram', whatsapp: 'WhatsApp', email: 'Email', phone: 'Phone', facebook: 'Facebook', 'in-person': 'In person', other: 'Other'};
 const ENQ_PRODUCTS = ['Custom biscuits', 'Branded biscuits', 'Edible logo or artwork biscuits', 'Edible image (photo) biscuits', 'Biscuit decorating activity box', 'Something else'];
 S.enquiries = []; S.enqFilter = 'Open'; S.enqQ = ''; S.enqOpen = null; S.enqMissing = false; S.enqQuoting = null; S.enqTyping = false;
-const enqSt = e => e.status && ENQ_STATUS[e.status] ? e.status : 'new';
+// "Replied" is worked out from your Gmail: you've emailed the customer since their enquiry came in.
+const enqSt = e => { const st = e.status && ENQ_STATUS[e.status] ? e.status : 'new'; return st === 'new' && (S.mailInfo[e.id] || {}).mine ? 'replied' : st; };
+// What's happened in Gmail since each enquiry: when you last emailed them, and when they last emailed you.
+S.mailInfo = (() => { try { return JSON.parse(localStorage.getItem('tina-enq-mail')) || {}; } catch (x) { return {}; } })();
+let mailCheckAt = 0, mailBusy = false;
+async function checkEnquiryMail() {
+  if (!S.cal || mailBusy || Date.now() - mailCheckAt < 120000) return;
+  mailBusy = true; mailCheckAt = Date.now();
+  try {
+    const list = S.enquiries.filter(e => e.email && ENQ_OPEN.includes(e.status && ENQ_STATUS[e.status] ? e.status : 'new') && Date.now() - new Date(e.created_at) < 60 * 86400000);
+    for (const e of list) {
+      try {
+        const d = await calPost(S.cal, {action: 'thread', email: e.email}), from = new Date(e.created_at).getTime() + 15 * 60000;
+        const msgs = (d.messages || []).filter(m => new Date(m.at).getTime() > from), mine = msgs.filter(m => m.mine).pop(), theirs = msgs.filter(m => !m.mine).pop();
+        S.mailInfo[e.id] = {mine: mine ? mine.at : '', theirs: theirs ? theirs.at : ''};
+      } catch (x) { /* try again next time */ }
+    }
+    try { localStorage.setItem('tina-enq-mail', JSON.stringify(S.mailInfo)); } catch (x) {}
+  } finally { mailBusy = false; }
+  navBadge(); if (route() === 'enquiries') viewEnquiries();
+}
+// One short line for the enquiry list: has the customer answered your email?
+function mailLine(e) {
+  const m = S.mailInfo[e.id]; if (!m || !m.mine) return '';
+  if (m.theirs && m.theirs > m.mine) return `<div class="small"><b class="good">✉ They replied ${ago(m.theirs)}</b>. Open it to read their email.</div>`;
+  const days = (Date.now() - new Date(m.mine)) / 86400000;
+  return days >= 2 ? `<div class="small"><b class="neg">✉ You emailed ${ago(m.mine)}, no answer yet.</b> It may be in their junk: send them a WhatsApp.</div>`
+    : `<div class="small muted">✉ You emailed ${ago(m.mine)}. Waiting for their answer.</div>`;
+}
 const ago = ts => { const d = Math.floor((Date.now() - new Date(ts)) / 86400000); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'; };
 const rawOf = e => e.raw || {};
 const firstName = e => (e.name || '').trim().split(/\s+/)[0] || 'there';
@@ -196,7 +224,7 @@ function viewEnquiries() {
   <p class="muted small">${counts.filter(([, n]) => n).map(([k, n]) => `${n} ${ENQ_STATUS[k].toLowerCase()}`).join(' · ') || 'No enquiries yet.'}</p>
   <div class="stack" id="elist">${list.length ? list.map(e => { const qs = e.quotes || [], last = qs[qs.length - 1], st = enqSt(e);
     return `<button class="docket" data-enq="${esc(e.id)}">${dateTab(e.date_needed)}<div style="min-width:0"><strong>${esc(e.name || 'No name')}</strong> <span class="pill st-${st}">${ENQ_STATUS[st]}</span>
-      <div class="muted small">${esc(e.product || 'Product not given')} · ${esc(ENQ_SOURCES[e.source] || 'Website')} · ${st === 'new' ? '<b>waiting ' + ago(e.created_at).replace(' ago', '') + '</b>' : 'received ' + ago(e.created_at)}</div></div>
+      <div class="muted small">${esc(e.product || 'Product not given')} · ${esc(ENQ_SOURCES[e.source] || 'Website')} · ${st === 'new' ? '<b>waiting ' + ago(e.created_at).replace(' ago', '') + '</b>' : 'received ' + ago(e.created_at)}</div>${mailLine(e)}</div>
       <div class="sum">${last ? `<strong>${gbp(P(last.price))}</strong><br><span class="muted small">quoted</span>` : '<span class="muted small">No quote yet</span>'}</div></button>`; }).join('')
     : `<div class="empty">${S.enquiries.length ? 'No enquiries match. Try "All".' : 'No enquiries yet. They will appear here as soon as someone fills in your quote form, or press Quick add to add one from Instagram or WhatsApp.'}</div>`}</div>`;
   const qi = app.querySelector('#eq'); qi.oninput = () => { S.enqQ = qi.value; const at = qi.selectionStart; viewEnquiries(); const n = app.querySelector('#eq'); n.focus(); n.setSelectionRange(at, at); };
@@ -1000,7 +1028,7 @@ async function load() {
     const pay = e.find(r => r.id === PAY_ID); S.payImage = pay && pay.data && pay.data.path || '';
     const shop = e.find(r => r.id === SHOP_ID); S.rules = shop && shop.data && Array.isArray(shop.data.rules) ? shop.data.rules : DEFAULT_RULES;
     S.orders = o.map(r => ({...r.data, id: r.id})); S.expenses = e.filter(r => r.id !== CAL_ID && r.id !== PAY_ID && r.id !== SHOP_ID).map(r => ({...r.data, id: r.id})); S.failed = false;
-    await loadEnquiries();
+    await loadEnquiries(); checkEnquiryMail();
   } catch (x) {
     if (x.status === 401) { await TB.signOut(); S.orders = []; S.expenses = []; S.db = null; showShell(false); return; }
     S.failed = true;

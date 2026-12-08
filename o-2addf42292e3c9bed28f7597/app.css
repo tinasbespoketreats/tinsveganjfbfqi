@@ -226,3 +226,5 @@ tfoot td{font-weight:800;border-top:2px solid var(--line);border-bottom:0}
 /* Website (Stripe) orders */
 .pill.web{background:var(--accent);color:var(--accent-fg);font-weight:600;vertical-align:middle}
 .notice.web{border-left:4px solid var(--accent)}
+.pill.st-replied{background:var(--info-soft);color:var(--info)}
+.good{color:var(--good)}
