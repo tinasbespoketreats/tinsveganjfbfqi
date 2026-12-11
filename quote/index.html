@@ -94,6 +94,7 @@
   @media (max-width:560px){.row2{grid-template-columns:1fr}.review div{grid-template-columns:1fr;gap:2px}.nav button{padding:0 20px}}
   @media (prefers-reduced-motion:reduce){.cond{animation:none}.dots i{transition:none}}
 </style>
+<script src="/assets/source.js"></script>
 </head>
 <body>
 <nav class="wrap topnav" aria-label="Site">
@@ -518,6 +519,11 @@
     el.addEventListener("blur", function () { if (el.value !== "") checkField(el); });
   });
 
+  // Suggest an answer for "How did you find me?" from the link they arrived by (they can change it)
+  try {
+    var hs = (window.TBT_SOURCE || {}).source, hm = {instagram: "Instagram", google: "Google search", facebook: "Facebook", tiktok: "TikTok"}[hs], hsel = document.getElementById("heard");
+    if (hm && hsel && !hsel.value) hsel.value = hm;
+  } catch (e) {}
   // --- dates: no past dates, and none while fully booked ---
   var t = new Date(), iso = new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   if (iso < FIRST_FREE) iso = FIRST_FREE;

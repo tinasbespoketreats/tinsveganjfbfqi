@@ -130,6 +130,7 @@
 <style>nav[aria-label="Site"] a{display:inline-flex;align-items:center;min-height:44px;padding:0 2px}nav[aria-label="Site"]{row-gap:0}@media (max-width:380px){nav[aria-label="Site"]{justify-content:center}nav[aria-label="Site"]>span{gap:14px!important;font-size:15px}}</style>
 <style>.crumbs{display:flex;flex-wrap:wrap;gap:4px;list-style:none;margin:0;padding:0;font-size:14px;font-weight:700;color:var(--muted)}.crumbs li+li::before{content:"›";margin-right:4px}.crumbs a{min-height:44px;display:inline-flex;align-items:center}.crumbs [aria-current]{max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:center}</style>
 <style>.topnav{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:12px;font-weight:800;font-size:16px}.topnav a{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}.topnav span{display:flex;align-items:center;gap:18px}</style>
+<script src="/assets/source.js"></script>
 </head>
 <body>
 <a class="skip" href="#decorate">Skip to the decorating kit</a>
@@ -369,6 +370,7 @@ const KIT = {
     const url = new URL(link);
     url.searchParams.set("client_reference_id", `${q}x-decorate-${m}`);
     if (email) url.searchParams.set("prefilled_email", email);
+    if (window.TBT_SOURCE) { url.searchParams.set("utm_source", TBT_SOURCE.source); url.searchParams.set("utm_medium", TBT_SOURCE.medium); } // where this customer came from
     const go = url.toString();
     if (window.self !== window.top) {
       // inside a preview frame: open checkout in a new tab
