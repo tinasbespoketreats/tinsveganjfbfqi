@@ -473,6 +473,7 @@
     else if (v && el.type === "date") {
       var today = new Date(); today.setHours(0, 0, 0, 0);
       if (new Date(v + "T00:00") < today) msg = "Please choose a date in the future.";
+      else if (v < FIRST_FREE) msg = BOOKED_MSG;
     }
     else if (v && el.name === "postcode" && !/^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i.test(v)) msg = "Please enter a valid UK postcode.";
     setErr(el, msg);
@@ -508,6 +509,8 @@
     var cur = activeSteps()[cur_()];
     if (cur && !cur.querySelector(".bad")) $("stepErr").hidden = true;
   }
+  // Fully booked: no orders on or before this date (Tina, 11 Dec 2026). Change FIRST_FREE to open dates again.
+  var FIRST_FREE = "2026-12-17", BOOKED_MSG = "I'm fully booked until Wednesday 16 December. Please choose Thursday 17 December or later.";
   function cur_() { return cur; }
   form.addEventListener("input", saveDraft);
   // Stop numbers below the minimum being kept
@@ -515,9 +518,13 @@
     el.addEventListener("blur", function () { if (el.value !== "") checkField(el); });
   });
 
-  // --- dates: no past dates ---
+  // --- dates: no past dates, and none while fully booked ---
   var t = new Date(), iso = new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-  form.querySelectorAll("input[type=date]").forEach(function (d) { d.min = iso; });
+  if (iso < FIRST_FREE) iso = FIRST_FREE;
+  form.querySelectorAll("input[type=date]").forEach(function (d) {
+    d.min = iso;
+    if (iso === FIRST_FREE && !d.parentNode.querySelector(".booked")) { var h = document.createElement("p"); h.className = "hint booked"; h.textContent = BOOKED_MSG; d.parentNode.insertBefore(h, d); }
+  });
 
   // --- uploads ---
   form.querySelectorAll("[data-upload]").forEach(function (box) {
