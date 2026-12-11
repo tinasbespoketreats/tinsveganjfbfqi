@@ -87,7 +87,7 @@
   <div class="wrap grid">
 
     <a class="card" href="/christmas/letter-to-santa-biscuit-painting-set/">
-      <span class="badge out" data-product="santa-set" data-fallback="4" hidden>Sold out</span>
+      <span class="badge out" data-product="santa-set" data-fallback="2" data-max="2" hidden>Sold out</span>
       <div class="pic"><img src="/christmas/img/letter-to-santa-biscuit-painting-set-rudolph.jpg" alt="Letter to Santa biscuit set: two letter biscuits, a Rudolph and a snowflake biscuit, with an edible paint palette, pens and brushes" width="900" height="1200"></div>
       <div class="body">
         <h2>Letter to Santa biscuit set with Christmas-themed biscuits to paint</h2>
@@ -196,7 +196,11 @@ const STOCK = {
 };
 document.querySelectorAll(".badge[data-product]").forEach(async (b) => {
   const show = (n) => {
-    b.hidden = n > 0;
+    if (b.dataset.max) n = Math.min(n, +b.dataset.max);
+    b.hidden = false;
+    if (n > 0 && n <= 2) { b.textContent = "Only " + n + " left!"; b.classList.remove("out"); }
+    else if (n > 0) b.hidden = true;
+    else { b.textContent = "Sold out"; b.classList.add("out"); }
   };
   show(+b.dataset.fallback);
   try {

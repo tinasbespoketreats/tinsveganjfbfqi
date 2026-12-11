@@ -253,11 +253,14 @@ function viewEnquiries() {
   app.querySelector('#ef').onchange = ev => { S.enqFilter = ev.target.value; viewEnquiries(); };
 }
 
+// The agreed order and price, kept on the enquiry (in its quotes list) until it becomes an order.
+const enqConf = e => (e.quotes || []).filter(q => q && q.confirmed).pop() || {};
 function viewEnquiry() {
   const e = S.enquiries.find(x => x.id === S.enqOpen);
   if (!e) { if (S.enqLoaded) location.hash = '#enquiries'; else app.innerHTML = '<p class="muted">Loading the enquiry…</p>'; return; }
   S.enqTyping = false;
   const files = e.files || [], linkedOrder = e.order_id && S.orders.find(o => o.id === e.order_id);
+  const conf = enqConf(e);
   const allergy = /^yes/i.test(ansVal(e, /^Allergies or dietary/i)) ? [ansVal(e, /^Allergy details/i), ansVal(e, /May contain/i) && "'May contain' okay: " + ansVal(e, /May contain/i)].filter(Boolean).join(' · ') || 'Yes' : '';
   const groups = (e.answers || []).map((g, gi) => ({g, gi, rows: (g.rows || []).map((x, ri) => ({x, ri})).filter(({x}) => !HIDE_ROW.test(x[0]))})).filter(v => v.rows.length);
   app.innerHTML = `<p><a href="#enquiries">&larr; All enquiries</a></p>
@@ -266,6 +269,10 @@ function viewEnquiry() {
   ${allergy ? `<div class="notice bad"><span class="allergy">Allergies: ${esc(allergy)}</span></div>` : ''}
   <div class="row">${linkedOrder ? '<button class="primary big-btn" id="eOrderOpen">Open the order</button>' : '<button class="primary big-btn" id="eOrder">Turn into an order</button>'}</div>
   <p class="err" id="eOrdErr" role="alert" hidden></p>
+  <section class="card"><h3>The confirmed order</h3><p class="hint">Fill this in once you've agreed the order. "Turn into an order" uses it.</p>
+    <label class="lab" for="eConf" style="display:block;margin:10px 0 4px">What they're ordering</label><textarea id="eConf" rows="3" style="width:100%" placeholder="e.g. 24 pink and gold teddy bear biscuits, individually wrapped">${esc(conf.order || '')}</textarea>
+    <label class="lab" for="ePrice" style="display:block;margin:12px 0 4px">Price £ <span class="muted">(optional)</span></label><input id="ePrice" type="number" inputmode="decimal" min="0" step="0.01" placeholder="e.g. 45" value="${esc(conf.price || '')}" style="max-width:180px">
+    <span class="hint" id="eConfSaved"></span></section>
   <section class="card"><h3>Their enquiry</h3><p class="hint">Tap any answer to change it.</p>
     ${groups.map(({g, gi, rows}) => `<div class="ans-group"><h4>${esc(g.title === 'Check and send' ? 'Other details' : g.title)}</h4><dl>${rows.map(({x, ri}) => `<dt>${esc(x[0])}</dt><dd><button type="button" class="ansedit" data-g="${gi}" data-r="${ri}" title="Tap to change">${esc(x[1] || '—')}</button></dd>`).join('')}</dl></div>`).join('') || '<p class="muted">No details.</p>'}
   </section>
@@ -297,6 +304,11 @@ function viewEnquiry() {
     ta.onkeydown = ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); save(); } if (ev.key === 'Escape') viewEnquiry(); };
   });
 
+  const confEl = app.querySelector('#eConf'), priceEl = app.querySelector('#ePrice'); let confTimer;
+  const saveConf = async () => { clearTimeout(confTimer); const c = {confirmed: true, order: confEl.value.trim(), price: priceEl.value === '' ? '' : String(+priceEl.value)};
+    const old = enqConf(e); if ((old.order || '') === c.order && String(old.price || '') === c.price) return;
+    if (await enqSave(e.id, {quotes: [...(e.quotes || []).filter(q => !(q && q.confirmed)), c]})) { const s = app.querySelector('#eConfSaved'); if (s) s.textContent = 'Saved'; } };
+  [confEl, priceEl].forEach(el => { el.oninput = () => { S.enqTyping = true; const s = app.querySelector('#eConfSaved'); if (s) s.textContent = ''; clearTimeout(confTimer); confTimer = setTimeout(saveConf, 1000); }; el.onchange = saveConf; });
   const notes = app.querySelector('#eNotes'); let noteTimer;
   const saveNotes = async () => { clearTimeout(noteTimer); if (await enqSave(e.id, {notes: notes.value})) { const s = app.querySelector('#eNoteSaved'); if (s) s.textContent = 'Notes saved'; } };
   notes.oninput = () => { S.enqTyping = true; const s = app.querySelector('#eNoteSaved'); if (s) s.textContent = ''; clearTimeout(noteTimer); noteTimer = setTimeout(saveNotes, 1000); };
@@ -314,12 +326,13 @@ function viewEnquiry() {
     const product = a(/^Product$/i) || e.product || '', qty = a(/^Quantity$/i) || enqQty(e);
     const wrapped = a(/^Individually wrapped/i);
     const lines = (e.answers || []).map(g => (g.rows || []).filter(x => !HIDE_ROW.test(x[0]) && !/^(Name|Email|Phone)$/.test(x[0])).map(x => x[0] + ': ' + x[1]).join('\n')).filter(Boolean).join('\n');
+    await saveConf(); const c = enqConf(e), agreed = (c.order || '').trim();
     const now = new Date().toISOString(), id = crypto.randomUUID();
     const order = {
       customerName: a(/^Name$/) || e.name || 'Customer', email: a(/^Email$/) || e.email || '', phone: a(/^Phone$/) || e.phone || '', instagram: a(/^Instagram$/i),
       eventDate: ansDate(a(/^Date needed/i)) || e.date_needed || '',
-      product: qty && product ? qty + ' × ' + product : product, biscuits: true, biscuitQty: qty, price: '',
-      details: ['From enquiry ' + enqRef(e) + (files.length ? ' (their photos are on the enquiry)' : '') + '.', lines, e.notes ? 'My notes: ' + e.notes : ''].filter(Boolean).join('\n'),
+      product: agreed ? agreed.split('\n')[0].slice(0, 90) : (qty && product ? qty + ' × ' + product : product), biscuits: true, biscuitQty: qty, price: c.price || '',
+      details: agreed ? agreed + '\n\n(From enquiry ' + enqRef(e) + '. Their full form' + (files.length ? ' and photos are' : ' is') + ' on the enquiry.)' : ['From enquiry ' + enqRef(e) + (files.length ? ' (their photos are on the enquiry)' : '') + '.', lines, e.notes ? 'My notes: ' + e.notes : ''].filter(Boolean).join('\n'),
       colourScheme: a(/^(Colours|Preferred icing colours)$/i), allergies: allergy,
       cellophane: /^yes/i.test(wrapped), windowBox: /^no/i.test(wrapped),
       fulfilment: ful, deliveryFee: '', deliveryAddress: ful === 'post' || ful === 'delivery' ? [a(/^Address line 1/i), a(/^Address line 2/i), a(/^Town or city/i), a(/^Postcode/i).toUpperCase()].filter(Boolean).join(', ') : '',

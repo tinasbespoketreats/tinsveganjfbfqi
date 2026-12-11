@@ -358,7 +358,8 @@ const KIT = {
   // One product: a box of 4 biscuits
   price: 15,    // £ per box
   postage: 5,   // £ per order
-  boxes: 4,     // how many boxes are available this Christmas (used if the live counter is not set up)
+  boxes: 2,     // how many boxes are available this Christmas (used if the live counter is not set up)
+  maxLeft: 2,   // never show more than this many left, even if the live counter says more (11 Dec: only 2 paint palettes left)
   product: "santa-set", // name of this product in the live stock counter
   postBoxes: 14, // postage boxes across ALL products (used if the live counter is not set up)
   childOptions: [1, 2, 3, 4, 5, 6, 7, 8], // only decides how many paint sets, pens and brushes to pack
@@ -420,7 +421,8 @@ const KIT = {
     $("delLine").textContent = m === "post" ? "Royal Mail Tracked 24" : "Collection, Edmonton N9";
     $("delPrice").textContent = del ? gbp(del) : "Free";
     $("grand").textContent = gbp(sub + del);
-    $("stockBox").hidden = left > 0;
+    $("stockBox").hidden = left > 2;
+    $("stockText").textContent = left < 1 ? "Sold out for this Christmas" : "Only " + left + (left === 1 ? " set" : " sets") + " left!";
     const soldOut = left < 1;
     $("buyBtn").disabled = soldOut;
     $("buyBtn").textContent = soldOut ? "Sold out" : "Buy now · " + gbp(sub + del);
@@ -436,7 +438,7 @@ const KIT = {
   async function loadStock() {
     try {
       const [n, pb] = await Promise.all([rpc("stock_left", { p: KIT.product }), rpc("stock_left", { p: "postage" })]);
-      if (typeof n === "number") { left = n; live = true; }
+      if (typeof n === "number") { left = Math.min(n, KIT.maxLeft); live = true; }
       if (typeof pb === "number") postLeft = pb;
       render();
     } catch (e) { /* counter not set up yet: use the numbers above */ }
