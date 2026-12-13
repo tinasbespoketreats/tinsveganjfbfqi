@@ -475,6 +475,7 @@
       var today = new Date(); today.setHours(0, 0, 0, 0);
       if (new Date(v + "T00:00") < today) msg = "Please choose a date in the future.";
       else if (v < FIRST_FREE) msg = BOOKED_MSG;
+      else if (BLOCKED_DAYS[v]) msg = BLOCKED_DAYS[v];
     }
     else if (v && el.name === "postcode" && !/^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i.test(v)) msg = "Please enter a valid UK postcode.";
     setErr(el, msg);
@@ -511,12 +512,20 @@
     if (cur && !cur.querySelector(".bad")) $("stepErr").hidden = true;
   }
   // Fully booked: no orders on or before this date (Tina, 11 Dec 2026). Change FIRST_FREE to open dates again.
+  // Single days I'm not available (Tina). Add a line for each day: "YYYY-MM-DD": "message".
+  var BLOCKED_DAYS = {
+    "2027-01-07": "Sorry, I'm not available on Thursday 7 January. Please choose another date."
+  };
   var FIRST_FREE = "2026-12-17", BOOKED_MSG = "I'm fully booked until Wednesday 16 December. Please choose Thursday 17 December or later.";
   function cur_() { return cur; }
   form.addEventListener("input", saveDraft);
   // Stop numbers below the minimum being kept
   form.querySelectorAll("input[type=number]").forEach(function (el) {
     el.addEventListener("blur", function () { if (el.value !== "") checkField(el); });
+  });
+  // Tell them straight away if they pick a day I'm not available
+  form.querySelectorAll("input[type=date]").forEach(function (el) {
+    el.addEventListener("change", function () { if (el.value !== "") checkField(el); });
   });
 
   // Suggest an answer for "How did you find me?" from the link they arrived by (they can change it)
