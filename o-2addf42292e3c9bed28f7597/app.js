@@ -111,7 +111,8 @@ function viewOrder() {
   ${isWeb(o) ? `<div class="notice web"><span><b>Website order.</b> Bought and paid on your website through Stripe${o.balancePaidDate ? ' on ' + fmt(o.balancePaidDate) : ''}. It counts as <b>Website income</b> on the Money page.${o.needsDates ? ' <b>No dates yet:</b> add them for this product on the <a href="#calendar">Calendar</a> page.' : ''}</span></div>` : ''}
   ${o.status !== 'Cancelled' ? `<section class="card progress"><h3>Progress</h3>
     <label class="tick bigtick"><input type="checkbox" id="pMade" ${o.made ? 'checked' : ''}><span><b>Order made</b><span class="hint">Takes the make day off your to-do list. The ${h.label === 'Post' ? 'post day' : h.label === 'Deliver' ? 'delivery' : 'collection'} stays on until you tick it below.</span></span></label>
-    <label class="tick bigtick"><input type="checkbox" id="pDone" ${o.handedOver || o.status === 'Completed' ? 'checked' : ''}><span><b>${h.label === 'Post' ? 'Posted' : h.label === 'Deliver' ? 'Delivered' : 'Collected'}</b><span class="hint">Ticking this marks the whole order as Completed.</span></span></label>
+    <label class="tick bigtick"><input type="checkbox" id="pDone" ${o.handedOver || o.status === 'Completed' ? 'checked' : ''}><span><b>${h.label === 'Post' ? 'Posted' : h.label === 'Deliver' ? 'Delivered' : 'Collected'}</b><span class="hint">Ticking this marks the whole order as Completed.${s.outstanding ? ` You can't complete it until they've paid the ${gbp(s.outstanding)} outstanding.` : ''}</span></span></label>
+    <p class="err" id="doneErr" role="alert" hidden></p>
   </section>` : ''}
   ${o.example ? '<div class="notice"><span>This is an example order.</span></div>' : ''}
   ${o.orderType === 'sample' ? `<div class="notice"><span><b>Sample box.</b> If they book a full order, take ${gbp(PRICING.sample.price)} off it.</span></div>` : ''}
@@ -138,11 +139,18 @@ function viewOrder() {
   if (box) { const shown = o.images.map(() => { const w = document.createElement('div'); w.className = 'thumb'; const i = new Image(); i.alt = 'Order image'; i.onclick = () => i.src && lightbox(i.src); w.append(i); box.append(w); return i; });
     signedUrls(o.images).then(m => o.images.forEach((p, n) => { if (m[p]) shown[n].src = m[p]; })).catch(() => toast("Images couldn't load. Check your connection.")); }
   const upd = async (patch, msg) => { try { await S.db.doc('orders/' + o.id).update({...patch, updatedAt: new Date().toISOString()}); toast(msg); calSync([S.orders.find(x => x.id === o.id)]); } catch (e) { toast("That didn't save. Check your connection and try again."); } };
-  app.querySelector('#st').onchange = e => upd({status: e.target.value, ...(e.target.value === 'Completed' ? {made: true, handedOver: true} : ['Confirmed', 'In progress'].includes(e.target.value) ? {handedOver: false} : {})}, 'Status changed to ' + e.target.value);
+  // An order can't be completed until it's paid: the outstanding balance has to be marked as paid first.
+  const notPaid = () => { if (!s.outstanding) return false;
+    const msg = `They haven't paid yet (${gbp(s.outstanding)} outstanding). Press "Mark balance as paid" once the money is in, then complete the order.`;
+    const er = app.querySelector('#doneErr'); if (er) { er.textContent = msg; er.hidden = false; } else toast(msg);
+    const pb = app.querySelector('#payBox'); if (pb) { pb.classList.remove('flash'); void pb.offsetWidth; pb.classList.add('flash'); (app.querySelector('#paid') || pb).scrollIntoView({block: 'center', behavior: 'smooth'}); }
+    return true; };
+  app.querySelector('#st').onchange = e => (e.target.value === 'Completed' && notPaid()) ? (e.target.value = o.status) : upd({status: e.target.value, ...(e.target.value === 'Completed' ? {made: true, handedOver: true} : ['Confirmed', 'In progress'].includes(e.target.value) ? {handedOver: false} : {})}, 'Status changed to ' + e.target.value);
   const hLabel = h.label === 'Post' ? 'posted' : h.label === 'Deliver' ? 'delivered' : 'collected';
   app.querySelector('#pMade')?.addEventListener('change', async ev => { const on = ev.target.checked;
     await upd({made: on, ...(on && ['Confirmed', 'In progress'].includes(o.status) ? {status: 'Ready'} : !on && o.status === 'Ready' ? {status: 'In progress'} : {})}, on ? 'Marked as made. The ' + (h.label === 'Post' ? 'post day' : h.label === 'Deliver' ? 'delivery' : 'collection') + ' is still on your list.' : 'Marked as not made yet'); viewOrder(); });
   app.querySelector('#pDone')?.addEventListener('change', async ev => { const on = ev.target.checked;
+    if (on && notPaid()) { ev.target.checked = false; return; }
     await upd(on ? {made: true, handedOver: true, status: 'Completed'} : {handedOver: false, status: o.made ? 'Ready' : 'In progress'}, on ? 'Marked as ' + hLabel + '. Order completed.' : 'Marked as not ' + hLabel + ' yet'); viewOrder(); });
   if (S.toPay) { S.toPay = false; const pb = app.querySelector('#payBox'); if (pb) { pb.classList.add('flash'); requestAnimationFrame(() => (app.querySelector('#paid') || pb).scrollIntoView({block: 'center'})); } }
   app.querySelector('#paid')?.addEventListener('click', () => upd({balancePaid: true, balancePaidDate: today()}, 'Balance marked as paid'));
