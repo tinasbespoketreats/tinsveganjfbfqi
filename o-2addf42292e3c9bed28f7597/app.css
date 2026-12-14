@@ -226,7 +226,7 @@ tfoot td{font-weight:800;border-top:2px solid var(--line);border-bottom:0}
 /* Website (Stripe) orders */
 .pill.web{background:var(--accent);color:var(--accent-fg);font-weight:600;vertical-align:middle}
 .notice.web{border-left:4px solid var(--accent)}
-.pill.st-replied{background:var(--info-soft);color:var(--info)}
+.pill.st-replied{background:var(--info-soft);color:var(--info);white-space:normal;display:inline-block;line-height:1.35}
 .good{color:var(--good)}
 .ansedit{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;white-space:pre-wrap;overflow-wrap:anywhere;padding:2px 6px;margin:-2px -6px;border-radius:6px}
 .ansedit:hover,.ansedit:focus-visible{background:var(--soft, #f4eef8);outline:1px dashed var(--muted)}
