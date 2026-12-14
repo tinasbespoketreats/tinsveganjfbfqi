@@ -14,9 +14,15 @@ function handover(o) {
 const sendsOut = o => o.fulfilment === 'delivery' || o.fulfilment === 'post';
 // Orders saved before postage became a delivery option could have a separate post date.
 const oldPostDate = o => o.fulfilment !== 'post' && o.postDate ? o.postDate : '';
+// Packaging added to every order automatically: 80p for the box, plus £1.50 more for posted orders.
+// Only for orders added from 7 Dec 2026 (and new ones), since older orders' costs are in the Expenses section.
+const PACK = {box: '0.80', post: '1.50'};
+const packCosts = o => (o.createdAt && !ownCosts(o)) ? [] : [{type: 'Packaging', item: 'Box (added automatically)', amount: PACK.box, auto: true},
+  ...(o.fulfilment === 'post' ? [{type: 'Packaging', item: 'Postage packaging (added automatically)', amount: PACK.post, auto: true}] : [])];
+const allCosts = o => [...(o.costs || []), ...packCosts(o)];
 function sums(o) {
   const treats = P(o.price), delivery = sendsOut(o) ? P(o.deliveryFee) : 0, income = treats + delivery;
-  const costs = (o.costs || []).reduce((t, c) => t + P(c.amount), 0), deposit = P(o.deposit);
+  const costs = allCosts(o).reduce((t, c) => t + P(c.amount), 0), deposit = P(o.deposit);
   const outstanding = o.balancePaid ? 0 : Math.max(0, income - deposit);
   return {treats, delivery, income, costs, deposit, outstanding, profit: income - costs};
 }
