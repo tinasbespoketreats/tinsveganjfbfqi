@@ -248,7 +248,7 @@ function viewEnquiries() {
   <div class="row"><input type="search" id="eq" aria-label="Search enquiries" placeholder="Search name, reference, product…" value="${esc(S.enqQ)}" style="flex:1 1 200px">
   <select id="ef" aria-label="Show" style="flex:0 1 190px">${['Waiting', 'Done', 'All'].map(s => `<option ${s === S.enqFilter ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
   <p class="muted small">${waiting ? waiting + ' waiting' : 'Nothing waiting.'}</p>
-  <div class="stack" id="elist">${list.length ? list.map(e => `<button class="docket" data-enq="${esc(e.id)}">${dateTab(e.date_needed)}<div style="min-width:0"><strong>${esc(e.name || 'No name')}</strong> ${e.order_id ? '<span class="pill done">Order made</span>' : enqDone(e) ? '<span class="pill">Done</span>' : enqReplied(e) ? '<span class="pill st-replied">Replied · waiting for response</span>' : '<span class="pill st-new">New</span>'}
+  <div class="stack" id="elist">${list.length ? list.map(e => `<button class="docket" data-enq="${esc(e.id)}">${dateTab(e.date_needed)}<div style="min-width:0"><strong>${esc(e.name || 'No name')}</strong> ${e.order_id ? '<span class="pill done">Order made</span>' : enqDone(e) ? '<span class="pill">Done</span>' : enqReplied(e) ? '<span class="pill st-replied">Replied · waiting for order confirmation</span>' : '<span class="pill st-new">New</span>'}
       <div class="muted small">${esc(e.product || 'Product not given')} · ${esc(enqRef(e))} · received ${ago(e.created_at)}</div></div></button>`).join('')
     : `<div class="empty">${S.enquiries.length ? 'No enquiries here. Try "All".' : 'No enquiries yet. They appear here by themselves when someone fills in your quote form.'}</div>`}</div>`;
   const qi = app.querySelector('#eq'); qi.oninput = () => { S.enqQ = qi.value; const at = qi.selectionStart; viewEnquiries(); const n = app.querySelector('#eq'); n.focus(); n.setSelectionRange(at, at); };
@@ -272,8 +272,8 @@ function viewEnquiry() {
   <div class="row">${linkedOrder ? '<button class="primary big-btn" id="eOrderOpen">Open the order</button>' : '<button class="primary big-btn" id="eOrder">Turn into an order</button>'}</div>
   <p class="err" id="eOrdErr" role="alert" hidden></p>
   ${enqDone(e) ? '' : `<section class="card"><h3>Status</h3>${enqReplied(e)
-    ? '<p><span class="pill st-replied">Replied · waiting for response</span></p><p class="hint">You\'ve replied to them. <button type="button" class="link small" id="eNew">Change back to New</button></p>'
-    : '<p><span class="pill st-new">New</span></p><div class="row"><button type="button" class="big-btn" id="eReplied">Replied · waiting for response</button></div><p class="hint">Press this once you\'ve emailed them back.</p>'}</section>`}
+    ? '<p><span class="pill st-replied">Replied · waiting for order confirmation</span></p><p class="hint">You\'ve replied to them. <button type="button" class="link small" id="eNew">Change back to New</button></p>'
+    : '<p><span class="pill st-new">New</span></p><div class="row"><button type="button" class="big-btn" id="eReplied">Replied · waiting for order confirmation</button></div><p class="hint">Press this once you\'ve emailed them back.</p>'}</section>`}
   <section class="card"><h3>The confirmed order</h3><p class="hint">Fill this in once you've agreed the order. "Turn into an order" uses it.</p>
     <label class="lab" for="eConf" style="display:block;margin:10px 0 4px">What they're ordering</label><textarea id="eConf" rows="3" style="width:100%" placeholder="e.g. 24 pink and gold teddy bear biscuits, individually wrapped">${esc(conf.order || '')}</textarea>
     <label class="lab" for="ePrice" style="display:block;margin:12px 0 4px">Price £ <span class="muted">(optional)</span></label><input id="ePrice" type="number" inputmode="decimal" min="0" step="0.01" placeholder="e.g. 45" value="${esc(conf.price || '')}" style="max-width:180px">
