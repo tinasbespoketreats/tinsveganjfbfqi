@@ -79,6 +79,8 @@ textarea{min-height:110px;resize:vertical}
 .line{display:grid;grid-template-columns:minmax(0,1fr) 112px auto;gap:8px;align-items:center}
 .total{background:var(--sunk);border-radius:8px;padding:12px 14px;display:grid;gap:4px}
 .total div{display:flex;justify-content:space-between;gap:12px}
+.total .sub{font-size:14px;color:var(--muted);padding-left:14px}
+.total .sub span:first-child{min-width:0;overflow-wrap:anywhere}
 .total .big{font-weight:800;font-size:18px;border-top:1px solid var(--line);padding-top:6px;margin-top:2px}
 .bar{position:sticky;bottom:0;bottom:env(safe-area-inset-bottom,0px);background:var(--bg);padding-block:10px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:1px solid var(--line)}
 .scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
