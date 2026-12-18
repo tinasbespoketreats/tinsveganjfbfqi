@@ -378,3 +378,5 @@ h1 em,h2 em{font-style:normal;color:var(--lilac-text)}
 .hp-seo{margin-top:clamp(28px,4vw,44px);max-width:760px}
 .hp-uses{list-style:disc;padding-left:22px;display:grid;gap:6px}
 .hp-uses li{color:var(--ink)}
+.pb-choice.hp-check{margin:0}
+.pb-choice.hp-check input{width:20px;height:20px}

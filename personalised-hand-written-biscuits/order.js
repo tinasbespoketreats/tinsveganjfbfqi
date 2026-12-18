@@ -13,6 +13,7 @@
   };
   // Prices
   // Per biscuit, by how much writing there is
+  var OUTLINE_EACH = 0.20;  // hand-piped outline, same as photo biscuits
   var EACH = { age: 3.5, name: 3.8, sentence: 4 }, MIN_QTY = 10;
   var DETAIL = { age: "an age only", name: "a name or 1 to 2 words", sentence: "a sentence" };
   var COLOUR_FEE = 4.5, COLOUR_FEE_OVER = 20;              // coloured fondant base, orders over 20
@@ -116,6 +117,7 @@
     var q = qty();
     var s = { q: q, detail: EACH[val("detail")] ? val("detail") : "name", shape: val("shape"), fondant: val("fondant") || "White",
       wrap: val("wrap"), bow: val("bow"), bowStyle: val("bowStyle") || "Standard satin bow", method: val("method") };
+    s.outline = !!val("outline"); s.pearls = s.outline && !!val("pearls");
     s.custom = s.shape === "Custom";
     s.cutters = s.custom ? parseInt(val("cutters"), 10) || 1 : 0;
     s.colourFee = !isWhite(val("fondant")) && q > COLOUR_FEE_OVER ? COLOUR_FEE : 0;
@@ -127,6 +129,8 @@
   function update() {
     var s = state();
     $("customMore").hidden = !s.custom;
+    $("outlineMore").hidden = !s.outline;
+    $("pearlMore").hidden = !s.pearls;
     $("bowMore").hidden = s.wrap !== "bow";
     $("bowCustomWrap").hidden = !s.customBow;
     $("bowCustomNote").hidden = !s.customBow;
@@ -167,6 +171,8 @@
     if (s.custom) { lines.push([s.cutters + " custom cutter" + (s.cutters > 1 ? "s" : ""), money(cutterCost(s.cutters))]); total += cutterCost(s.cutters); }
     var fName = isWhite(val("fondant")) ? "White" : val("fondant");
     lines.push([fName + " fondant base", s.colourFee ? money(s.colourFee) : "Included"]); total += s.colourFee;
+    if (s.outline) { var oc = n && n <= 50 ? OUTLINE_EACH * n : 0; lines.push(["Hand-piped outline" + (val("outlineColour") ? " (" + val("outlineColour") + ")" : ""), n > 50 ? "To confirm" : money(oc)]); total += oc; }
+    if (s.pearls) lines.push([val("pearlColour") + " edible pearls", "Free"]);
     var wrapName = { box: "White box, no wrapping", sealed: "Individually heat-sealed", bow: "Individually wrapped, " + (s.customBow ? (val("bowCustom") || "custom") : s.bow.toLowerCase()) + " " + s.bowStyle.toLowerCase() }[s.wrap];
     lines.push([wrapName, "Included"]);
     if (n) { var p = s.method === "post" ? packaging(n) : 0; lines.push([s.method === "post" ? "Postal packaging" : "Packaging", p ? money(p) : "Free"]); total += p; }
@@ -244,6 +250,7 @@
   function check() {
     var s = state(), need = [];
     if (!s.q || s.q < MIN_QTY) need.push(["qty", "the number of biscuits (" + MIN_QTY + " or more)"]);
+    if (s.outline && !val("outlineColour")) need.push(["outlineColour", "your outline colour"]);
     if (s.custom && !shapeFiles.length) need.push(["shapes", "a PNG of your custom shape"]);
     if (s.customBow && !val("bowCustom")) need.push(["bowCustom", "your bow colour"]);
     if (s.method === "delivery" && !val("postcode")) need.push(["postcode", "your delivery postcode"]);
@@ -302,7 +309,7 @@
     var total = money(form._total) + (form._tbc.length ? " plus " + form._tbc.join(" and ") + " to confirm" : "");
     var groups = [
       { title: "Personalised hand-written biscuits", rows: [["Names and messages", val("wording")], ["Font", val("font") || "See uploaded picture"], ["Shape", s.custom ? "Custom (" + s.cutters + " cutter" + (s.cutters > 1 ? "s" : "") + ")" : s.shape], ["Quantity", s.q + " biscuits"], ["Writing", DETAIL[s.detail] + ", " + money(EACH[s.detail]) + " each"],
-        ["Colour of fondant", val("fondant") || "White"], ["Colour of personalisation", val("pipingColour") || "Not given"],
+        ["Colour of fondant", val("fondant") || "White"], ["Colour of personalisation", val("pipingColour") || "Not given"], ["Hand-piped outline", s.outline ? "Yes, " + (val("outlineColour") || "colour not given") : "No"], ["Pearls", s.pearls ? val("pearlColour") : "No"],
         ["Wrapping", form._lines.filter(function (l) { return /^(White box|Individually)/.test(l[0]); })[0][0]], ["Design notes", val("photoNotes") || "None"]] },
       { title: "Getting the order", rows: [["Method", methodName], ["Date", nice(val("date"))]].concat(s.method !== "collection" ? [[s.method === "post" ? "Postal address" : "Delivery address", val("address")]] : []).concat(form._deliv ? [["Delivery estimate", "About " + Math.round(form._deliv.miles) + " miles there and back" + (form._deliv.cc ? ", includes Congestion Charge" : "")]] : []) },
       { title: "Price", rows: form._lines.map(function (l) { return [l[0], l[1]]; }).concat([["Total", total]]) },
