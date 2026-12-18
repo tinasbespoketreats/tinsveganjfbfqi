@@ -134,15 +134,10 @@
     $("bowCustomNote").hidden = !s.customBow;
 
     // Postage only for heat-sealed orders of up to 50
-    // Posted orders must be heat-sealed: choosing postage switches the wrapping; choosing other wrapping switches back to collection
-    if (s.canPost && s.method === "post" && s.wrap !== "sealed") {
-      if (lastChange === "wrap") { form.querySelector('input[name="method"][value="collection"]').checked = true; s.method = "collection"; }
-      else { form.querySelector('input[name="wrap"][value="sealed"]').checked = true; s.wrap = "sealed"; s.customBow = false; $("bowMore").hidden = true; $("bowCustomWrap").hidden = true; $("bowCustomNote").hidden = true; }
-    }
     var post = form.querySelector('input[name="method"][value="post"]');
     post.disabled = !s.canPost;
     $("postChoice").classList.toggle("off", !s.canPost);
-    $("postSmall").textContent = s.canPost ? "£9 for up to 20 biscuits, £11 for 21 to 50. Posted orders are individually heat-sealed (no bow) so they arrive safely." :
+    $("postSmall").textContent = s.canPost ? "£9 for up to 20 biscuits, £11 for 21 to 50. Posted orders are sealed in cellophane to keep them fresh." :
       (s.q && s.q > MAX_POST) ? "Not available for orders of more than 50 biscuits. Hand delivery is recommended for large orders." : "£9 for up to 20 biscuits, £11 for 21 to 50. Choose “individually heat-sealed, no bow” to post your order.";
     if (!s.canPost && post.checked) { form.querySelector('input[name="method"][value="collection"]').checked = true; s.method = "collection"; }
     // White box only can't be posted (handled above) and is for collection/delivery
