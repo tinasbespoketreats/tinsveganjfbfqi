@@ -350,3 +350,21 @@ h1 em,h2 em{font-style:normal;color:var(--lilac-text)}
 .t-link:hover{color:var(--purple)}
 .foot-base a{color:inherit;text-decoration:underline;text-underline-offset:3px}
 .pb-deliv{margin:0;background:var(--lilac-soft);border-radius:10px;padding:10px 14px;font-weight:700;color:var(--purple);font-size:15px}
+/* ---------- Hand-piped logo biscuits page ---------- */
+.hp-hero{margin:0;justify-self:center;width:min(100%,440px)}
+.hp-hero img{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:220px 220px var(--radius) var(--radius);box-shadow:var(--shadow)}
+.pb-choices.five{grid-template-columns:repeat(5,minmax(0,1fr))}
+.pb-choices.five .pb-choice{justify-items:center;padding:26px 6px 14px;text-align:center}
+.pb-choices.five .pb-choice input{left:10px;top:10px}
+.shape.plaque{border-radius:0;-webkit-mask:radial-gradient(circle 9px at 0 0,#0000 98%,#000) top left,radial-gradient(circle 9px at 100% 0,#0000 98%,#000) top right,radial-gradient(circle 9px at 0 100%,#0000 98%,#000) bottom left,radial-gradient(circle 9px at 100% 100%,#0000 98%,#000) bottom right;-webkit-mask-size:51% 51%;-webkit-mask-repeat:no-repeat;mask:radial-gradient(circle 9px at 0 0,#0000 98%,#000) top left,radial-gradient(circle 9px at 100% 0,#0000 98%,#000) top right,radial-gradient(circle 9px at 0 100%,#0000 98%,#000) bottom left,radial-gradient(circle 9px at 100% 100%,#0000 98%,#000) bottom right;mask-size:51% 51%;mask-repeat:no-repeat;width:52px;height:38px;margin-block:3px}
+.shape.custom{background:none;border:2.5px dashed var(--lilac);border-radius:40% 60% 55% 45%/55% 45% 60% 40%}
+.pb-choice.hp-pic{grid-template-columns:minmax(0,1fr) 84px;column-gap:14px}
+.pb-choice.hp-pic b,.pb-choice.hp-pic small{grid-column:1}
+.pb-choice.hp-pic img{grid-column:2;grid-row:1/span 2;width:84px;height:112px;object-fit:cover;border-radius:10px;align-self:center}
+@media (max-width:640px){.pb-choices.five{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.hp-pack{margin:0;display:grid;grid-template-columns:120px minmax(0,1fr);gap:14px;align-items:center;background:var(--lilac-soft);border-radius:14px;padding:10px}
+.hp-pack img{width:120px;height:160px;object-fit:cover;border-radius:10px}
+.hp-pack figcaption{font-size:15px;font-weight:600;color:var(--ink)}
+#barTotal{white-space:nowrap;font-size:19px}
+.pb-total b{white-space:nowrap}
+@media (max-width:1100px){.pb-total{flex-wrap:wrap}}

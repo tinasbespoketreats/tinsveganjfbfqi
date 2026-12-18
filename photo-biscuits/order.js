@@ -15,7 +15,7 @@
   var BASE = { 6: 25, 12: 43, 18: 63, 24: 86, 30: 106, 36: 127, 42: 129, 48: 145, 54: 152, 60: 168 };
     function piping(q) { return 0.20; }  // icing outline price per biscuit
   function packaging(q) { return q <= 18 ? 0 : q <= 30 ? 3.5 : q < 50 ? 4 : 6.5; }
-  function postage(q) { return q <= 6 ? 7 : q <= 24 ? 9 : q <= 30 ? 12 : null; }
+  function postage(q) { return q <= 20 ? 9 : q <= 50 ? 11 : null; }  // same for every product
   var LEAD_WORKING_DAYS = 10, CUSTOM_BOW_DAYS = 14;
   // Bank holidays in England (no baking days)
   var HOLIDAYS = ["2026-12-25", "2026-12-28", "2027-01-01", "2027-03-26", "2027-03-29", "2027-05-03", "2027-05-31", "2027-08-30", "2027-12-27", "2027-12-28",
@@ -115,7 +115,7 @@
     var s = { q: q, more: more, shape: val("shape"), piping: val("piping"), pearls: val("piping") && val("pearls"),
       wrap: val("wrap"), bow: val("bow"), method: val("method") };
     s.customBow = s.wrap === "bow" && s.bow === "custom";
-    s.canPost = !more && q && q <= 30 && s.wrap === "sealed";
+    s.canPost = !more && q && q <= 50 && s.wrap === "sealed";
     return s;
   }
 
@@ -128,12 +128,12 @@
     $("bowCustomWrap").hidden = !s.customBow;
     $("bowCustomNote").hidden = !s.customBow;
 
-    // Postage only for heat-sealed orders of up to 30
+    // Postage only for heat-sealed orders of up to 50
     var post = form.querySelector('input[name="method"][value="post"]');
     post.disabled = !s.canPost;
     $("postChoice").classList.toggle("off", !s.canPost);
-    $("postSmall").textContent = s.canPost ? "£7 for 6 biscuits, £9 for 12 to 24, £12 for 30." :
-      (s.more || (s.q && s.q > 30)) ? "Not available for orders of 36 biscuits or more." : "Choose “individually heat-sealed, no bow” to post your order.";
+    $("postSmall").textContent = s.canPost ? "£9 for up to 20 biscuits, £11 for 21 to 50. Heat-sealed wrapping only." :
+      (s.more || (s.q && s.q > 50)) ? "Not available for orders of more than 50 biscuits. Hand delivery is recommended for large orders." : "Choose “individually heat-sealed, no bow” to post your order.";
     if (!s.canPost && post.checked) { form.querySelector('input[name="method"][value="collection"]').checked = true; s.method = "collection"; }
     // White box only can't be posted (handled above) and is for collection/delivery
     $("postcodeWrap").hidden = s.method !== "delivery";
