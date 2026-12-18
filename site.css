@@ -371,3 +371,5 @@ h1 em,h2 em{font-style:normal;color:var(--lilac-text)}
 .pb-choices.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .pb-choices.two .pb-choice.hp-pic{padding-left:40px}
 @media (max-width:640px){.pb-choices.two{grid-template-columns:1fr}}
+@media (min-width:641px){.gift-photos:has(figure:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:640px){.gift-photos:has(figure:nth-child(4)) figure:first-child{grid-column:auto}.gift-photos:has(figure:nth-child(4)) figure:first-child img{aspect-ratio:3/4}}
