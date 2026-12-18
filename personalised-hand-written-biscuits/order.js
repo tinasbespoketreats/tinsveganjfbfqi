@@ -13,8 +13,8 @@
   };
   // Prices
   // Per biscuit, by how much writing there is
-  var EACH = { name: 3.8, sentence: 4 }, MIN_QTY = 10;
-  var DETAIL = { name: "a name or 1 to 2 words", sentence: "a sentence" };
+  var EACH = { age: 3.5, name: 3.8, sentence: 4 }, MIN_QTY = 10;
+  var DETAIL = { age: "an age only", name: "a name or 1 to 2 words", sentence: "a sentence" };
   var COLOUR_FEE = 4.5, COLOUR_FEE_OVER = 20;              // coloured fondant base, orders over 20
   var CUTTER_FIRST = 9, CUTTER_EXTRA = 4.25;               // custom cutters
   var MAX_POST = 50;
