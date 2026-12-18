@@ -46,8 +46,8 @@
   <div class="section-head"><p class="eyebrow">piped by hand</p><h2>Personalised biscuits for <em>favours, place cards</em> &amp; events</h2><p class="lead">Every name and message is piped by hand in royal icing onto a smooth fondant base, so each biscuit is a personalised sweet treat your guests will want to keep.</p></div>
   <div class="pb-gallery">
     <figure><img src="/assets/img/personalised-hand-written-name-heart-biscuit-wrapped.jpg" alt="Personalised name biscuit: white heart biscuit with the name Susy hand-piped in red script, heat-sealed for a favour or place setting" width="900" height="1200" loading="lazy"><figcaption><b>Edible place cards</b> A guest’s name on every plate</figcaption></figure>
-    <figure><img src="/assets/img/celebration-birthday-biscuits.jpg" alt="Personalised message biscuits: pink round biscuits with a name and Happy Birthday hand-piped in royal icing, in a gift box" width="825" height="1100" loading="lazy"><figcaption><b>Names &amp; messages</b> Short messages and dates</figcaption></figure>
-    <figure><img src="/assets/img/personalised-age-biscuits-piped-outline-black-white-hearts.jpg" alt="Personalised age biscuits: white heart biscuits with 24 and Twenty four piped in black script and a white beaded outline" width="900" height="1200" loading="lazy"><figcaption><b>Ages &amp; outlines</b> Add a piped outline for extra detail</figcaption></figure>
+    <figure><img src="/assets/img/celebration-birthday-biscuits.jpg" alt="Personalised message biscuits: pink round biscuits with a name and Happy Birthday hand-piped in royal icing, in a gift box" width="825" height="1100" loading="lazy"><figcaption><b>Royal icing piped outline</b> With small edible pearls</figcaption></figure>
+    <figure><img src="/assets/img/personalised-age-biscuits-piped-outline-black-white-hearts.jpg" alt="Personalised age biscuits: white heart biscuits with 24 and Twenty four piped in black script and an edible fondant pearl outline" width="900" height="1200" loading="lazy"><figcaption><b>Edible fondant pearl outline</b> Ages and names in black</figcaption></figure>
   </div>
   <div class="prose hp-seo">
     <h3>Personalised sweet treats, made for your guests</h3>
@@ -106,15 +106,20 @@
       <label class="pb-field"><span>Colour of fondant</span><input type="text" name="fondant" id="fondant" maxlength="60" value="White" placeholder="e.g. white, pale pink, black"></label>
       <p class="hint" id="fondantHint">Any colour other than white is £4.50 on top of the whole order for orders of more than 20 biscuits.</p>
       <label class="pb-field"><span>Colour of personalisation</span><input type="text" name="pipingColour" id="pipingColour" maxlength="80" placeholder="e.g. red, black, gold, or pink to match my party"></label>
-      <label class="pb-choice wide hp-pic hp-check"><input type="checkbox" name="outline" id="outline"><b>Add a hand-piped royal icing outline · 20p a biscuit</b><small>A piped border around the edge of each biscuit, in any colour, like the white beaded outline shown.</small><img src="/assets/img/personalised-age-biscuits-piped-outline-thumb.jpg" alt="White heart biscuits with a piped beaded outline and an age piped in black" width="300" height="400" loading="lazy"></label>
+      <div class="pb-field"><span>Add an outline? (optional)</span></div>
+      <div class="pb-choices">
+        <label class="pb-choice wide"><input type="radio" name="outlineType" value="none" checked><b>No outline</b><small>Just your names or messages on the fondant.</small></label>
+        <label class="pb-choice wide hp-pic"><input type="radio" name="outlineType" value="piped"><b>Royal icing piped outline · 20p a biscuit</b><small>A piped royal icing border in any colour, like the pink biscuits shown.</small><img src="/assets/img/personalised-biscuits-royal-icing-piped-outline-thumb.jpg" alt="Pink name biscuits with a piped royal icing border and small edible pearls" width="300" height="400" loading="lazy"></label>
+        <label class="pb-choice wide hp-pic"><input type="radio" name="outlineType" value="pearl"><b>Edible fondant pearl outline · 20p a biscuit</b><small>A border of edible fondant pearls, like the white hearts shown.</small><img src="/assets/img/personalised-age-biscuits-piped-outline-thumb.jpg" alt="White heart biscuits with an edible fondant pearl border and an age piped in black" width="300" height="400" loading="lazy"></label>
+      </div>
       <div class="pb-sub" id="outlineMore" hidden>
         <label class="pb-field"><span>Outline colour (any colour you like)</span><input type="text" name="outlineColour" id="outlineColour" maxlength="60" placeholder="e.g. white, pink, gold"></label>
-        <label class="pb-check"><input type="checkbox" name="pearls" id="pearls"><span><b>Add gold or white edible pearls</b> <em>Free</em></span></label>
+        <div id="pearlsWrap"><label class="pb-check"><input type="checkbox" name="pearls" id="pearls"><span><b>Add small gold or white edible pearls to the piping</b> <em>Free</em></span></label>
         <p class="pb-warn">Allergy notice: edible pearls may contain soya, milk, nuts, fish and other allergens.</p>
         <div class="pb-inline" id="pearlMore" hidden role="radiogroup" aria-label="Pearl colour">
           <label><input type="radio" name="pearlColour" value="White" checked> White edible pearls</label>
           <label><input type="radio" name="pearlColour" value="Gold"> Gold edible pearls</label>
-        </div>
+        </div></div>
       </div>
     </fieldset>
 
@@ -200,8 +205,9 @@
     <tr><td>An age only, e.g. “30”</td><td>£3.50 each</td></tr>
     <tr><td>A name, or 1 to 2 words</td><td>£3.80 each</td></tr>
     <tr><td>A sentence, e.g. “Happy 30th Birthday Jane”</td><td>£4.00 each</td></tr>
-    <tr><td>Hand-piped royal icing outline (optional)</td><td>20p each</td></tr>
-    <tr><td>Gold or white edible pearls (with an outline)</td><td>Free</td></tr>
+    <tr><td>Royal icing piped outline (optional)</td><td>20p each</td></tr>
+    <tr><td>Edible fondant pearl outline (optional)</td><td>20p each</td></tr>
+    <tr><td>Small gold or white edible pearls (with a piped outline)</td><td>Free</td></tr>
     <tr><td>Fondant base in white</td><td>Included</td></tr>
     <tr><td>Fondant base in another colour, orders over 20</td><td>£4.50 per order</td></tr>
     <tr><td>Custom cutter, first one</td><td>£9.00</td></tr>
@@ -237,6 +243,6 @@
   <div><h4>Get in touch</h4><ul><li><a href="/about/">About Tina</a></li><li><a href="/contact/">Contact</a></li><li><a href="https://www.instagram.com/tinasbespoketreats/" rel="noopener">Instagram @tinasbespoketreats</a></li><li><a href="tel:+447960310180">07960 310180</a></li><li><a href="mailto:orders@tinasbespoketreats.com">orders@tinasbespoketreats.com</a></li></ul></div>
 </div><div class="wrap foot-base"><span>© 2026 Tina’s Bespoke Treats · Handmade in <a href="https://maps.google.com/?cid=8067099576852382773" target="_blank" rel="noopener">Edmonton, London N9</a></span><span>Bespoke biscuits · Logo biscuits · Photo biscuits · Biscuit decorating kits</span></div></footer>
 <script src="/site.js?v=1" defer></script>
-<script src="/personalised-hand-written-biscuits/order.js?v=4" defer></script>
+<script src="/personalised-hand-written-biscuits/order.js?v=5" defer></script>
 </body>
 </html>
