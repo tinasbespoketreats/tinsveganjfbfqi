@@ -130,7 +130,7 @@
     s.cutters = s.custom ? parseInt(val("cutters"), 10) || 1 : 0;
     s.colourFee = !isWhite(val("fondant")) && q > COLOUR_FEE_OVER ? COLOUR_FEE : 0;
     s.customBow = s.wrap === "bow" && s.bow === "custom";
-    s.canPost = q && q <= MAX_POST && s.wrap === "sealed";
+    s.canPost = q && q <= MAX_POST;
     return s;
   }
 
@@ -145,10 +145,15 @@
     $("bowCustomNote").hidden = !s.customBow;
 
     // Postage only for heat-sealed orders of up to 50
+    // Posted orders must be heat-sealed: choosing postage switches the wrapping; choosing other wrapping switches back to collection
+    if (s.canPost && s.method === "post" && s.wrap !== "sealed") {
+      if (lastChange === "wrap") { form.querySelector('input[name="method"][value="collection"]').checked = true; s.method = "collection"; }
+      else { form.querySelector('input[name="wrap"][value="sealed"]').checked = true; s.wrap = "sealed"; s.customBow = false; $("bowMore").hidden = true; $("bowCustomWrap").hidden = true; $("bowCustomNote").hidden = true; }
+    }
     var post = form.querySelector('input[name="method"][value="post"]');
     post.disabled = !s.canPost;
     $("postChoice").classList.toggle("off", !s.canPost);
-    $("postSmall").textContent = s.canPost ? "£9 for up to 20 biscuits, £11 for 21 to 50. Heat-sealed wrapping only." :
+    $("postSmall").textContent = s.canPost ? "£9 for up to 20 biscuits, £11 for 21 to 50. Posted orders are individually heat-sealed (no bow) so they arrive safely." :
       (s.q && s.q > MAX_POST) ? "Not available for orders of more than 50 biscuits. Hand delivery is recommended for large orders." : "£9 for up to 20 biscuits, £11 for 21 to 50. Choose “individually heat-sealed, no bow” to post your order.";
     if (!s.canPost && post.checked) { form.querySelector('input[name="method"][value="collection"]').checked = true; s.method = "collection"; }
     // White box only can't be posted (handled above) and is for collection/delivery
@@ -254,8 +259,9 @@
     if (d) [].forEach.call(form.elements, function (el) { if (!el.name || !(el.name in d) || el.type === "file") return; if (el.type === "radio") el.checked = el.value === d[el.name]; else if (el.type === "checkbox") el.checked = d[el.name]; else el.value = d[el.name]; });
   } catch (e) {}
 
-  form.addEventListener("input", function (e) { if (e.target.name === "postcode") checkPostcode(); update(); });
-  form.addEventListener("change", update);
+  var lastChange = "";
+  form.addEventListener("input", function (e) { lastChange = e.target.name; if (e.target.name === "postcode") checkPostcode(); update(); });
+  form.addEventListener("change", function (e) { lastChange = e.target.name; update(); });
   form.addEventListener("submit", function (e) { e.preventDefault(); });
   update();
   if (val("postcode")) checkPostcode();
