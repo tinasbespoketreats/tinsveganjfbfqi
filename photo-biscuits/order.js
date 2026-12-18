@@ -18,6 +18,8 @@
     function piping(q) { return 0.20; }  // icing outline price per biscuit
   function packaging(q) { return q <= 18 ? 0 : q <= 30 ? 3.5 : q < 50 ? 4 : 6.5; }
   function postage(q) { return q <= 20 ? 9 : q <= 50 ? 11 : null; }  // same for every product
+  // Bows: heat-sealed wrapping is free, a satin bow is charged by order size
+  function bowFee(q) { return q <= 10 ? 1 : q <= 15 ? 1.5 : q <= 20 ? 2.5 : q <= 30 ? 3 : q <= 40 ? 4 : q <= 50 ? 6.5 : null; }
   var LEAD_WORKING_DAYS = 10, CUSTOM_BOW_DAYS = 21;
   // Bank holidays in England (no baking days)
   var HOLIDAYS = ["2026-12-25", "2026-12-28", "2027-01-01", "2027-03-26", "2027-03-29", "2027-05-03", "2027-05-31", "2027-08-30", "2027-12-27", "2027-12-28",
@@ -168,7 +170,8 @@
     if (s.piping) { var pr = piping(n); lines.push(["Hand-piped outline" + (val("pipingColour") ? " (" + val("pipingColour") + ")" : ""), money(pr * n)]); total += pr * n; }
     if (s.pearls) lines.push([val("pearlColour") + " edible pearls", "Free"]);
     var wrapName = { box: "White box, no wrapping", sealed: "Individually heat-sealed", bow: "Individually wrapped, " + (s.customBow ? (val("bowCustom") || "custom") : s.bow.toLowerCase()) + " " + s.bowStyle.toLowerCase() }[s.wrap];
-    lines.push([wrapName, "Included"]);
+    if (s.wrap === "bow" && n) { var bf = bowFee(n); lines.push([wrapName, bf === null ? "To confirm" : money(bf)]); if (bf !== null) total += bf; }
+    else lines.push([wrapName, "Included"]);
     if (n) { var p = s.method === "post" ? packaging(n) : 0; lines.push([s.method === "post" ? "Postal packaging" : "Packaging", p ? money(p) : "Free"]); total += p; }
     if (s.method === "collection") lines.push(["Collection, Edmonton N9 (I'll arrange a time)", "Free"]);
     var dq = $("delivQuote"); dq.hidden = s.method !== "delivery";
@@ -302,7 +305,7 @@
     var groups = [
       { title: "Photo biscuits", rows: [["Shape", s.shape], ["Quantity", (s.q || "") + " biscuits (6cm)"], ["Fondant base", "White"],
         ["Hand-piped outline", s.piping ? "Yes, " + val("pipingColour") : "No"], ["Pearls", s.pearls ? val("pearlColour") : "No"],
-        ["Wrapping", form._lines.filter(function (l) { return l[1] === "Included"; })[0][0]], ["Photo notes", val("photoNotes") || "None"]] },
+        ["Wrapping", form._lines.filter(function (l) { return /^(White box|Individually)/.test(l[0]); })[0][0]], ["Photo notes", val("photoNotes") || "None"]] },
       { title: "Getting the order", rows: [["Method", methodName], ["Date", nice(val("date"))]].concat(s.method !== "collection" ? [[s.method === "post" ? "Postal address" : "Delivery address", val("address")]] : []).concat(form._deliv ? [["Delivery estimate", "About " + Math.round(form._deliv.miles) + " miles there and back" + (form._deliv.cc ? ", includes Congestion Charge" : "")]] : []) },
       { title: "Price", rows: form._lines.map(function (l) { return [l[0], l[1]]; }).concat([["Total", total]]) },
       { title: "Customer", rows: [["Name", val("name")], ["Email", val("email")], ["Phone", val("phone")], ["Occasion", val("occasion") || "Not given"], ["Allergies or notes", val("notes") || "None"]] }

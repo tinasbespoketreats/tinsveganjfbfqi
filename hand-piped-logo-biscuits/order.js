@@ -21,6 +21,8 @@
   function cutterCost(n) { return n ? CUTTER_FIRST + (n - 1) * CUTTER_EXTRA : 0; }
   function packaging(q) { return q <= 18 ? 0 : q <= 30 ? 3.5 : 4; }
   function postage(q) { return q <= 20 ? 9 : q <= MAX_POST ? 11 : null; }
+  // Bows: heat-sealed wrapping is free, a satin bow is charged by order size
+  function bowFee(q) { return q <= 10 ? 1 : q <= 15 ? 1.5 : q <= 20 ? 2.5 : q <= 30 ? 3 : q <= 40 ? 4 : q <= 50 ? 6.5 : null; }
   var LEAD_WORKING_DAYS = 10, CUSTOM_BOW_DAYS = 21;
   // Bank holidays in England (no baking days)
   var HOLIDAYS = ["2026-12-25", "2026-12-28", "2027-01-01", "2027-03-26", "2027-03-29", "2027-05-03", "2027-05-31", "2027-08-30", "2027-12-27", "2027-12-28",
@@ -168,7 +170,8 @@
     var fName = isWhite(val("fondant")) ? "White" : val("fondant");
     lines.push([fName + " fondant base", s.colourFee ? money(s.colourFee) : "Included"]); total += s.colourFee;
     var wrapName = { box: "White box, no wrapping", sealed: "Individually heat-sealed", bow: "Individually wrapped, " + (s.customBow ? (val("bowCustom") || "custom") : s.bow.toLowerCase()) + " " + s.bowStyle.toLowerCase() }[s.wrap];
-    lines.push([wrapName, "Included"]);
+    if (s.wrap === "bow" && n) { var bf = bowFee(n); lines.push([wrapName, bf === null ? "To confirm" : money(bf)]); if (bf !== null) total += bf; }
+    else lines.push([wrapName, "Included"]);
     if (n) { var p = s.method === "post" ? packaging(n) : 0; lines.push([s.method === "post" ? "Postal packaging" : "Packaging", p ? money(p) : "Free"]); total += p; }
     if (s.method === "collection") lines.push(["Collection, Edmonton N9 (I'll arrange a time)", "Free"]);
     var dq = $("delivQuote"); dq.hidden = s.method !== "delivery";
