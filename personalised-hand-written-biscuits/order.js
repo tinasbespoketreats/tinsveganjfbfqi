@@ -8,6 +8,8 @@
     key: "sb_publishable_N0yjgQiIWdJXuOllHMs8xQ_uhJxB_sU",
     bucket: "enquiry-uploads",
     email: "https://formsubmit.co/ajax/tinasbespoketreats@gmail.com",
+    // "Buy now": the Checkout Google script's web app link (same one as photo biscuits). Empty = orders come in as requests.
+    checkout: "",
     orderBook: "https://tinasbespoketreats.com/o-2addf42292e3c9bed28f7597/#enquiry/",
     maxFiles: 10, maxMB: 15
   };
@@ -15,7 +17,7 @@
   // Per biscuit, by how much writing there is
   var OUTLINE_EACH = 0.20;  // hand-piped outline, same as photo biscuits
   var EACH = { age: 3.5, name: 3.8, sentence: 4 }, MIN_QTY = 10;
-  var DETAIL = { age: "an age only", name: "a name or 1 to 2 words", sentence: "a sentence" };
+  var KINDS = [["age", "qtyAge", "age biscuit", "age biscuits"], ["name", "qtyName", "name biscuit", "name biscuits"], ["sentence", "qtyMsg", "message biscuit", "message biscuits"]];
   var COLOUR_FEE = 4.5, COLOUR_FEE_OVER = 20;              // coloured fondant base, orders over 20
   var CUTTER_FIRST = 9, CUTTER_EXTRA = 4.25;               // custom cutters
   var MAX_POST = 50;
@@ -27,6 +29,8 @@
   var HOLIDAYS = ["2026-12-25", "2026-12-28", "2027-01-01", "2027-03-26", "2027-03-29", "2027-05-03", "2027-05-31", "2027-08-30", "2027-12-27", "2027-12-28",
     "2028-01-03", "2028-04-14", "2028-04-17", "2028-05-01", "2028-05-29", "2028-08-28", "2028-12-25", "2028-12-26"];
   var DRAFT = "tbt-written-order";
+  // Days Tina is closed (customers can't choose these)
+  var BLOCKED_DAYS = { "2026-12-24": "Christmas Eve", "2026-12-25": "Christmas Day", "2026-12-31": "New Year's Eve", "2027-01-01": "New Year's Day", "2027-01-07": "Thursday 7 January" };
 
   var form = document.getElementById("pbForm");
   if (!form) return;
@@ -110,12 +114,14 @@
     }, 500);
   }
 
-  function qty() { var m = parseInt(val("qty"), 10); return isNaN(m) ? null : m; }
+  function num(n) { var m = parseInt(val(n), 10); return isNaN(m) || m < 0 ? 0 : m; }
+  function mix() { var o = {}; KINDS.forEach(function (k) { o[k[0]] = num(k[1]); }); return o; }
+  function qty() { var m = mix(); return m.age + m.name + m.sentence; }
   function isWhite(c) { return !c || /^\s*(plain\s+)?white\s*$/i.test(c); }
 
   function state() {
     var q = qty();
-    var s = { q: q, detail: EACH[val("detail")] ? val("detail") : "name", shape: val("shape"), fondant: val("fondant") || "White",
+    var s = { q: q, mix: mix(), shape: val("shape"), fondant: val("fondant") || "White",
       wrap: val("wrap"), bow: val("bow"), bowStyle: val("bowStyle") || "Standard satin bow", method: val("method") };
     s.outlineType = val("outlineType") || "none"; s.outline = s.outlineType !== "none"; s.pearls = s.outlineType === "piped" && !!val("pearls");
     s.custom = s.shape === "Custom";
@@ -163,12 +169,11 @@
     // Summary
     var lines = [], total = 0, tbc = [];
     var n = s.q && s.q >= MIN_QTY ? s.q : 0;
-    $("qtyHint").textContent = s.q && s.q < MIN_QTY ? "The minimum order is " + MIN_QTY + " biscuits." : "";
+    $("qtyHint").textContent = s.q < MIN_QTY ? "You've chosen " + s.q + " biscuit" + (s.q === 1 ? "" : "s") + ". The minimum order is " + MIN_QTY + " in total." : "Total: " + s.q + " biscuits.";
     var shapeName = s.custom ? "custom shape" : s.shape.toLowerCase();
-    var each = EACH[s.detail];
-    if (n > 50) { lines.push([n + " " + shapeName + " personalised biscuits, " + DETAIL[s.detail], "To confirm"]); tbc.push("the biscuit price for more than 50"); }
-    else if (n) { lines.push([n + " " + shapeName + " personalised biscuits, " + DETAIL[s.detail] + " (" + money(each) + " each)", money(n * each)]); total += n * each; }
-    else lines.push(["Personalised biscuits", "Min. " + MIN_QTY]);
+    if (n > 50) { lines.push([n + " " + shapeName + " personalised biscuits", "To confirm"]); tbc.push("the biscuit price for more than 50"); }
+    else if (n) KINDS.forEach(function (k) { var c = s.mix[k[0]]; if (c) { lines.push([c + " " + shapeName + " " + (c === 1 ? k[2] : k[3]) + " (" + money(EACH[k[0]]) + " each)", money(c * EACH[k[0]])]); total += c * EACH[k[0]]; } });
+    if (!n) lines.push(["Personalised biscuits", "Min. " + MIN_QTY]);
     if (s.custom) { lines.push([s.cutters + " custom cutter" + (s.cutters > 1 ? "s" : ""), money(cutterCost(s.cutters))]); total += cutterCost(s.cutters); }
     var fName = isWhite(val("fondant")) ? "White" : val("fondant");
     lines.push([fName + " fondant base", s.colourFee ? money(s.colourFee) : "Included"]); total += s.colourFee;
@@ -196,8 +201,13 @@
     $("sumLines").innerHTML = lines.map(function (l) { return "<dt>" + esc(l[0]) + "</dt><dd>" + esc(l[1]) + "</dd>"; }).join("");
     var t = money(total) + (tbc.length ? " +" : "");
     $("sumTotal").textContent = t; $("barTotal").textContent = t;
-    $("sumExtra").textContent = tbc.length ? "Plus " + tbc.join(" and ") + ", which I'll confirm with you." : "";
-    form._total = total; form._lines = lines; form._tbc = tbc;
+    $("sumExtra").textContent = tbc.length ? "Plus " + tbc.join(" and ") + ", which I'll confirm with you, so this one comes in as an order request and I'll email you a payment link." : "";
+    form._total = total;
+    var canBuy = !tbc.length && total > 0;
+    if (!$("pbSend").disabled) $("pbSend").textContent = canBuy ? "Buy now · " + money(total) : "Send my order request";
+    $("payNote").textContent = canBuy ? "Secure checkout by Stripe. Cards, Apple Pay and Google Pay accepted. Your order and date are confirmed once paid." : "No payment is taken now. I'll check your order and email you a payment link to confirm it.";
+    $("barBtn").textContent = canBuy ? "Buy now" : "Review & send";
+ form._lines = lines; form._tbc = tbc;
     saveDraft();
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
@@ -246,11 +256,24 @@
   form.addEventListener("submit", function (e) { e.preventDefault(); });
   update();
   if (val("postcode")) checkPostcode();
+  // Back from Stripe
+  var qs = location.search;
+  if (/[?&]paid=1/.test(qs)) {
+    try { localStorage.removeItem(DRAFT); localStorage.removeItem(DRAFT + "-pending"); } catch (e) {}
+    document.querySelector(".pb-builder").hidden = true; $("pbBar").hidden = true;
+    $("pbDoneTitle").textContent = "Thank you, your order is confirmed! 💜";
+    $("pbDoneText").textContent = "Your payment went through and your receipt is on its way by email. I'll be in touch about collection or delivery, and I'll contact you if I have any questions about your names and messages.";
+    $("pbDone").hidden = false; setTimeout(function () { $("pbDone").scrollIntoView({ block: "center" }); }, 50);
+    if (window.gtag) gtag("event", "purchase", { item_category: "Personalised biscuits", currency: "GBP" });
+  } else if (/[?&]cancelled=1/.test(qs)) {
+    alertMsg("Your payment wasn't completed. Your choices are still here, so you can try again.");
+  }
+
 
   // Checks before sending
   function check() {
     var s = state(), need = [];
-    if (!s.q || s.q < MIN_QTY) need.push(["qty", "the number of biscuits (" + MIN_QTY + " or more)"]);
+    if (!s.q || s.q < MIN_QTY) need.push(["qtyName", "at least " + MIN_QTY + " biscuits in total"]);
     if (s.outline && !val("outlineColour")) need.push(["outlineColour", "your outline colour"]);
     if (s.custom && !shapeFiles.length) need.push(["shapes", "a PNG of your custom shape"]);
     if (s.customBow && !val("bowCustom")) need.push(["bowCustom", "your bow colour"]);
@@ -259,6 +282,7 @@
     if (s.method === "post" && !val("address")) need.push(["address", "your postal address"]);
     if (!val("date")) need.push(["date", "your date"]);
     else if (val("date") < $("date").min) need.push(["date", "a date on or after " + nice($("date").min)]);
+    else if (BLOCKED_DAYS[val("date")]) need.push(["date", "another date (I'm closed on " + BLOCKED_DAYS[val("date")] + ")"]);
     if (!val("wording")) need.push(["wording", "your names and personalised messages"]);
     if (!val("font") && !files.length) need.push(["font", "the font you'd like (type it or upload a picture)"]);
     if (!val("name")) need.push(["name", "your name"]);
@@ -309,7 +333,7 @@
     var methodName = { collection: "Collection from Edmonton N9", delivery: "Hand delivery to " + val("postcode") + ", " + val("slot"), post: "Royal Mail Tracked 24" }[s.method];
     var total = money(form._total) + (form._tbc.length ? " plus " + form._tbc.join(" and ") + " to confirm" : "");
     var groups = [
-      { title: "Personalised hand-written biscuits", rows: [["Names and messages", val("wording")], ["Font", val("font") || "See uploaded picture"], ["Shape", s.custom ? "Custom (" + s.cutters + " cutter" + (s.cutters > 1 ? "s" : "") + ")" : s.shape], ["Quantity", s.q + " biscuits"], ["Writing", DETAIL[s.detail] + ", " + money(EACH[s.detail]) + " each"],
+      { title: "Personalised hand-written biscuits", rows: [["Names and messages", val("wording")], ["Font", val("font") || "See uploaded picture"], ["Shape", s.custom ? "Custom (" + s.cutters + " cutter" + (s.cutters > 1 ? "s" : "") + ")" : s.shape], ["Quantity", s.q + " biscuits: " + KINDS.filter(function (k) { return s.mix[k[0]]; }).map(function (k) { return s.mix[k[0]] + " " + k[3]; }).join(", ")],
         ["Colour of fondant", val("fondant") || "White"], ["Colour of personalisation", val("pipingColour") || "Not given"], ["Outline", s.outline ? (s.outlineType === "pearl" ? "Edible fondant pearls, " : "Royal icing piped, ") + (val("outlineColour") || "colour not given") : "No"], ["Pearls", s.pearls ? val("pearlColour") : "No"],
         ["Wrapping", form._lines.filter(function (l) { return /^(White box|Individually)/.test(l[0]); })[0][0]], ["Design notes", val("photoNotes") || "None"]] },
       { title: "Getting the order", rows: [["Method", methodName], ["Date", nice(val("date"))]].concat(s.method !== "collection" ? [[s.method === "post" ? "Postal address" : "Delivery address", val("address")]] : []).concat(form._deliv ? [["Delivery estimate", "About " + Math.round(form._deliv.miles) + " miles there and back" + (form._deliv.cc ? ", includes Congestion Charge" : "")]] : []) },
@@ -317,7 +341,7 @@
       { title: "Customer", rows: [["Name", val("name")], ["Email", val("email")], ["Phone", val("phone")], ["Occasion", val("occasion") || "Not given"], ["Allergies or notes", val("notes") || "None"]] }
     ];
     var raw = {}; [].forEach.call(form.elements, function (el) { if (!el.name || el.type === "file" || el.name === "website") return; if (el.type === "radio") { if (el.checked) raw[el.name] = el.value; } else raw[el.name] = el.type === "checkbox" ? el.checked : el.value.trim(); });
-    raw.product = "custom"; raw.c_qty = s.q; raw.style = "Hand-written"; raw.priceTotal = form._total; raw.detail = s.detail; raw.priceToConfirm = form._tbc;
+    raw.product = "custom"; raw.c_qty = s.q; raw.style = "Hand-written"; raw.priceTotal = form._total; raw.mix = s.mix; raw.priceToConfirm = form._tbc;
     var record = { id: id, source: "website", status: "new", name: val("name"), email: val("email"), phone: val("phone"),
       product: "Custom biscuits", event: val("occasion"), date_needed: val("date") || null,
       budget: total, answers: groups, files: uploaded, raw: raw };
@@ -332,6 +356,24 @@
     if (!saved && !emailed) {
       alertMsg("Sorry, your order request couldn't be sent just now. Please try again in a moment, or message me on Instagram @tinasbespoketreats. Your choices are saved on this device.");
       btn.disabled = false; btn.textContent = "Send my order request"; return;
+    }
+    // Buy now: open Stripe checkout for the exact total (worked out again on the server)
+    if (saved && CFG.checkout && !form._tbc.length) {
+      btn.textContent = "Opening secure checkout…";
+      try { localStorage.setItem(DRAFT + "-pending", id); } catch (e) {}
+      try {
+        var r3 = await fetch(CFG.checkout, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ product: "personalised", id: id, mix: s.mix, shape: s.shape, cutters: s.cutters, fondant: val("fondant"), outlineType: s.outlineType, outlineColour: val("outlineColour"),
+          wrap: s.wrap, method: s.method, postcode: val("postcode"), slot: val("slot"), date: val("date"), name: val("name"), email: val("email") }) });
+        var c = await r3.json();
+        if (c.url) {
+          if (Math.abs((c.total || 0) - form._total) > 0.01) console.warn("Price differs", c.total, form._total);
+          if (window.gtag) gtag("event", "begin_checkout", { item_category: "Personalised biscuits", value: form._total, currency: "GBP" });
+          if (window.top !== window.self) { $("pbErr").innerHTML = '<a href="' + c.url + '" target="_blank" rel="noopener">Continue to secure checkout →</a>'; $("pbErr").hidden = false; btn.textContent = "Checkout opened"; return; }
+          window.location.href = c.url; return;
+        }
+      } catch (e) {}
+      $("pbDoneTitle").textContent = "Thank you, your order is in! 💜";
+      $("pbDoneText").textContent = "Checkout couldn't open just now, but I've got your order. I'll email you a payment link shortly. Your order and date are confirmed once paid in full.";
     }
     if (failed || !saved) { $("pbPhotoWarn").textContent = "Some of your files couldn't upload. Please email them to orders@tinasbespoketreats.com and mention your name."; $("pbPhotoWarn").hidden = false; }
     try { localStorage.removeItem(DRAFT); } catch (e) {}

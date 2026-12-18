@@ -380,3 +380,7 @@ h1 em,h2 em{font-style:normal;color:var(--lilac-text)}
 .hp-uses li{color:var(--ink)}
 .pb-choice.hp-check{margin:0}
 .pb-choice.hp-check input{width:20px;height:20px}
+.hp-mix{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.hp-mix small{font-weight:400;color:var(--muted);font-size:13.5px;line-height:1.35}
+.hp-mix .pb-field{align-content:end}
+@media (max-width:640px){.hp-mix{grid-template-columns:1fr}}
