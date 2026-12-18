@@ -8,11 +8,13 @@
     key: "sb_publishable_N0yjgQiIWdJXuOllHMs8xQ_uhJxB_sU",
     bucket: "enquiry-uploads",
     email: "https://formsubmit.co/ajax/tinasbespoketreats@gmail.com",
+    // "Buy now": the Photo Biscuit Checkout Google script's web app link. Empty = orders come in as requests.
+    checkout: "",
     orderBook: "https://tinasbespoketreats.com/o-2addf42292e3c9bed28f7597/#enquiry/",
     maxFiles: 10, maxMB: 15
   };
   // Box prices before add-ons
-  var BASE = { 6: 25, 12: 43, 18: 63, 24: 86, 30: 106, 36: 127, 42: 129, 48: 145, 54: 152, 60: 168 };
+  var BASE = { 6: 25, 12: 43, 18: 63, 24: 86, 30: 106, 36: 127, 42: 129, 48: 145 };
     function piping(q) { return 0.20; }  // icing outline price per biscuit
   function packaging(q) { return q <= 18 ? 0 : q <= 30 ? 3.5 : q < 50 ? 4 : 6.5; }
   function postage(q) { return q <= 20 ? 9 : q <= 50 ? 11 : null; }  // same for every product
@@ -21,6 +23,8 @@
   var HOLIDAYS = ["2026-12-25", "2026-12-28", "2027-01-01", "2027-03-26", "2027-03-29", "2027-05-03", "2027-05-31", "2027-08-30", "2027-12-27", "2027-12-28",
     "2028-01-03", "2028-04-14", "2028-04-17", "2028-05-01", "2028-05-29", "2028-08-28", "2028-12-25", "2028-12-26"];
   var DRAFT = "tbt-photo-order";
+  // Days Tina is closed (customers can't choose these)
+  var BLOCKED_DAYS = { "2026-12-24": "Christmas Eve", "2026-12-25": "Christmas Day", "2026-12-31": "New Year's Eve", "2027-01-01": "New Year's Day", "2027-01-07": "Thursday 7 January" };
 
   var form = document.getElementById("pbForm");
   if (!form) return;
@@ -185,7 +189,11 @@
     $("sumLines").innerHTML = lines.map(function (l) { return "<dt>" + esc(l[0]) + "</dt><dd>" + esc(l[1]) + "</dd>"; }).join("");
     var t = money(total) + (tbc.length ? " +" : "");
     $("sumTotal").textContent = t; $("barTotal").textContent = t;
-    $("sumExtra").textContent = tbc.length ? "Plus " + tbc.join(" and ") + ", which I'll confirm with you." : "";
+    $("sumExtra").textContent = tbc.length ? "Plus " + tbc.join(" and ") + ", which I'll confirm with you, so this one comes in as an order request and I'll email you a payment link." : "";
+    var canBuy = !tbc.length && total > 0;
+    if (!$("pbSend").disabled) $("pbSend").textContent = canBuy ? "Buy now · " + money(total) : "Send my order request";
+    $("payNote").textContent = canBuy ? "Secure checkout by Stripe. Cards, Apple Pay and Google Pay accepted. Your order and date are confirmed once paid." : "No payment is taken now. I'll check your order and email you a payment link to confirm it.";
+    $("barBtn").textContent = canBuy ? "Buy now" : "Review & send";
     form._total = total; form._lines = lines; form._tbc = tbc;
     saveDraft();
   }
@@ -220,11 +228,23 @@
   form.addEventListener("submit", function (e) { e.preventDefault(); });
   update();
   if (val("postcode")) checkPostcode();
+  // Back from Stripe
+  var qs = location.search;
+  if (/[?&]paid=1/.test(qs)) {
+    try { localStorage.removeItem(DRAFT); localStorage.removeItem(DRAFT + "-pending"); } catch (e) {}
+    document.querySelector(".pb-builder").hidden = true; $("pbBar").hidden = true;
+    $("pbDoneTitle").textContent = "Thank you, your order is confirmed! 💜";
+    $("pbDoneText").textContent = "Your payment went through and your receipt is on its way by email. I'll be in touch about collection or delivery, and I'll contact you if I have any questions about your photos.";
+    $("pbDone").hidden = false; setTimeout(function () { $("pbDone").scrollIntoView({ block: "center" }); }, 50);
+    if (window.gtag) gtag("event", "purchase", { item_category: "Photo biscuits", currency: "GBP" });
+  } else if (/[?&]cancelled=1/.test(qs)) {
+    alertMsg("Your payment wasn't completed. Your choices are still here, so you can try again. Please add your photos again before you pay.");
+  }
 
   // Checks before sending
   function check() {
     var s = state(), need = [];
-    if (s.more && (!s.q || s.q < 66 || s.q % 6)) need.push(["qtyMore", "the number of biscuits (66 or more, in 6s)"]);
+    if (s.more && (!s.q || s.q < 54 || s.q % 6)) need.push(["qtyMore", "the number of biscuits (54 or more, in 6s)"]);
     if (s.piping && !val("pipingColour")) need.push(["pipingColour", "your outline colour"]);
     if (s.customBow && !val("bowCustom")) need.push(["bowCustom", "your bow colour"]);
     if (s.method === "delivery" && !val("postcode")) need.push(["postcode", "your delivery postcode"]);
@@ -232,6 +252,7 @@
     if (s.method === "post" && !val("address")) need.push(["address", "your postal address"]);
     if (!val("date")) need.push(["date", "your date"]);
     else if (val("date") < $("date").min) need.push(["date", "a date on or after " + nice($("date").min)]);
+    else if (BLOCKED_DAYS[val("date")]) need.push(["date", "another date (I'm closed on " + BLOCKED_DAYS[val("date")] + ")"]);
     if (!files.length) need.push(["photos", "at least one photo"]);
     if (!val("name")) need.push(["name", "your name"]);
     if (!/^\S+@\S+\.\S+$/.test(val("email"))) need.push(["email", "a valid email"]);
@@ -302,6 +323,24 @@
     if (!saved && !emailed) {
       alertMsg("Sorry, your order request couldn't be sent just now. Please try again in a moment, or message me on Instagram @tinasbespoketreats. Your choices are saved on this device.");
       btn.disabled = false; btn.textContent = "Send my order request"; return;
+    }
+    // Buy now: open Stripe checkout for the exact total (worked out again on the server)
+    if (saved && CFG.checkout && !form._tbc.length) {
+      btn.textContent = "Opening secure checkout…";
+      try { localStorage.setItem(DRAFT + "-pending", id); } catch (e) {}
+      try {
+        var r3 = await fetch(CFG.checkout, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ id: id, qty: s.q, shape: s.shape, piping: s.piping, pipingColour: val("pipingColour"),
+          wrap: s.wrap, method: s.method, postcode: val("postcode"), slot: val("slot"), date: val("date"), name: val("name"), email: val("email") }) });
+        var c = await r3.json();
+        if (c.url) {
+          if (Math.abs((c.total || 0) - form._total) > 0.01) console.warn("Price differs", c.total, form._total);
+          if (window.gtag) gtag("event", "begin_checkout", { item_category: "Photo biscuits", value: form._total, currency: "GBP" });
+          if (window.top !== window.self) { $("pbErr").innerHTML = '<a href="' + c.url + '" target="_blank" rel="noopener">Continue to secure checkout →</a>'; $("pbErr").hidden = false; btn.textContent = "Checkout opened"; return; }
+          window.location.href = c.url; return;
+        }
+      } catch (e) {}
+      $("pbDoneTitle").textContent = "Thank you, your order is in! 💜";
+      $("pbDoneText").textContent = "Checkout couldn't open just now, but I've got your order and photos. I'll email you a payment link shortly. Your order and date are confirmed once paid in full.";
     }
     if (failed || !saved) { $("pbPhotoWarn").textContent = "Some of your photos couldn't upload. Please send them to me on Instagram (@tinasbespoketreats) and mention your name."; $("pbPhotoWarn").hidden = false; }
     try { localStorage.removeItem(DRAFT); } catch (e) {}

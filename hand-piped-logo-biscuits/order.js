@@ -161,7 +161,8 @@
     $("qtyHint").textContent = s.q && s.q < MIN_QTY ? "The minimum order is " + MIN_QTY + " biscuits." : "";
     var shapeName = s.custom ? "custom shape" : s.shape.toLowerCase();
     var each = EACH[s.detail];
-    if (n) { lines.push([n + " " + shapeName + " logo biscuits, " + DETAIL[s.detail] + " (" + money(each) + " each)", money(n * each)]); total += n * each; }
+    if (n > 50) { lines.push([n + " " + shapeName + " logo biscuits, " + DETAIL[s.detail], "To confirm"]); tbc.push("the biscuit price for more than 50"); }
+    else if (n) { lines.push([n + " " + shapeName + " logo biscuits, " + DETAIL[s.detail] + " (" + money(each) + " each)", money(n * each)]); total += n * each; }
     else lines.push(["Hand-piped logo biscuits", "Min. " + MIN_QTY]);
     if (s.custom) { lines.push([s.cutters + " custom cutter" + (s.cutters > 1 ? "s" : ""), money(cutterCost(s.cutters))]); total += cutterCost(s.cutters); }
     var fName = isWhite(val("fondant")) ? "White" : val("fondant");
