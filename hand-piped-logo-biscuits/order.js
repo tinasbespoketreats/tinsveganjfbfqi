@@ -12,7 +12,9 @@
     maxFiles: 10, maxMB: 15
   };
   // Prices
-  var EACH_LOW = 4, EACH_HIGH = 5, MIN_QTY = 10;          // per biscuit, depends on the logo
+  // Per biscuit, by how detailed the logo is
+  var EACH = { simple: 4, lines: 4.5, image: 5 }, MIN_QTY = 10;
+  var DETAIL = { simple: "simple text", lines: "multiple lines of text", image: "images and text" };
   var COLOUR_FEE = 4.5, COLOUR_FEE_OVER = 20;              // coloured fondant base, orders over 20
   var CUTTER_FIRST = 9, CUTTER_EXTRA = 4.25;               // custom cutters
   var MAX_POST = 50;
@@ -112,7 +114,7 @@
 
   function state() {
     var q = qty();
-    var s = { q: q, shape: val("shape"), fondant: val("fondant") || "White",
+    var s = { q: q, detail: val("detail") || "simple", shape: val("shape"), fondant: val("fondant") || "White",
       wrap: val("wrap"), bow: val("bow"), method: val("method") };
     s.custom = s.shape === "Custom";
     s.cutters = s.custom ? parseInt(val("cutters"), 10) || 1 : 0;
@@ -154,11 +156,12 @@
     $("packNote").textContent = !s.q ? "" : s.method === "post" ? "Postal packaging for " + s.q + " biscuits: " + (packaging(s.q) ? money(packaging(s.q)) : "free") + "." : "Packaging is free for collection and hand delivery.";
 
     // Summary
-    var lines = [], total = 0, extraHigh = 0, tbc = [];
+    var lines = [], total = 0, tbc = [];
     var n = s.q && s.q >= MIN_QTY ? s.q : 0;
-    $("qtyHint").textContent = s.q && s.q < MIN_QTY ? "The minimum order is " + MIN_QTY + " biscuits." : "Hand-piped logo biscuits are £4 to £5 each, depending on your logo. I’ll confirm your exact price once I’ve seen it.";
+    $("qtyHint").textContent = s.q && s.q < MIN_QTY ? "The minimum order is " + MIN_QTY + " biscuits." : "";
     var shapeName = s.custom ? "custom shape" : s.shape.toLowerCase();
-    if (n) { lines.push([n + " " + shapeName + " hand-piped logo biscuits", money(n * EACH_LOW) + " to " + money(n * EACH_HIGH)]); total += n * EACH_LOW; extraHigh += n * (EACH_HIGH - EACH_LOW); }
+    var each = EACH[s.detail];
+    if (n) { lines.push([n + " " + shapeName + " logo biscuits, " + DETAIL[s.detail] + " (" + money(each) + " each)", money(n * each)]); total += n * each; }
     else lines.push(["Hand-piped logo biscuits", "Min. " + MIN_QTY]);
     if (s.custom) { lines.push([s.cutters + " custom cutter" + (s.cutters > 1 ? "s" : ""), money(cutterCost(s.cutters))]); total += cutterCost(s.cutters); }
     var fName = isWhite(val("fondant")) ? "White" : val("fondant");
@@ -183,11 +186,10 @@
     }
     if (s.method === "post") { var pc = postage(n); lines.push(["Royal Mail Tracked 24", money(pc)]); total += pc; }
     $("sumLines").innerHTML = lines.map(function (l) { return "<dt>" + esc(l[0]) + "</dt><dd>" + esc(l[1]) + "</dd>"; }).join("");
-    var t = extraHigh ? money(total) + " to " + money(total + extraHigh) : money(total);
-    if (tbc.length) t += " +";
+    var t = money(total) + (tbc.length ? " +" : "");
     $("sumTotal").textContent = t; $("barTotal").textContent = t;
-    $("sumExtra").textContent = "Your exact price depends on your logo. I'll confirm it before you pay." + (tbc.length ? " Plus " + tbc.join(" and ") + ", which I'll confirm with you." : "");
-    form._total = total; form._high = total + extraHigh; form._lines = lines; form._tbc = tbc;
+    $("sumExtra").textContent = tbc.length ? "Plus " + tbc.join(" and ") + ", which I'll confirm with you." : "";
+    form._total = total; form._lines = lines; form._tbc = tbc;
     saveDraft();
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
@@ -295,9 +297,9 @@
     }
     btn.textContent = "Sending…";
     var methodName = { collection: "Collection from Edmonton N9", delivery: "Hand delivery to " + val("postcode") + ", " + val("slot"), post: "Royal Mail Tracked 24" }[s.method];
-    var total = money(form._total) + " to " + money(form._high) + " (estimate, price to confirm)" + (form._tbc.length ? " plus " + form._tbc.join(" and ") + " to confirm" : "");
+    var total = money(form._total) + (form._tbc.length ? " plus " + form._tbc.join(" and ") + " to confirm" : "");
     var groups = [
-      { title: "Hand-piped logo biscuits", rows: [["Shape", s.custom ? "Custom (" + s.cutters + " cutter" + (s.cutters > 1 ? "s" : "") + ")" : s.shape], ["Quantity", s.q + " biscuits"],
+      { title: "Hand-piped logo biscuits", rows: [["Shape", s.custom ? "Custom (" + s.cutters + " cutter" + (s.cutters > 1 ? "s" : "") + ")" : s.shape], ["Quantity", s.q + " biscuits"], ["Logo detail", DETAIL[s.detail] + ", " + money(EACH[s.detail]) + " each"],
         ["Fondant base", val("fondant") || "White"], ["Piping colour(s)", val("pipingColour") || "Not given"],
         ["Wrapping", form._lines.filter(function (l) { return /^(White box|Individually)/.test(l[0]); })[0][0]], ["Design notes", val("photoNotes") || "None"]] },
       { title: "Getting the order", rows: [["Method", methodName], ["Date", nice(val("date"))]].concat(s.method !== "collection" ? [[s.method === "post" ? "Postal address" : "Delivery address", val("address")]] : []).concat(form._deliv ? [["Delivery estimate", "About " + Math.round(form._deliv.miles) + " miles there and back" + (form._deliv.cc ? ", includes Congestion Charge" : "")]] : []) },
@@ -305,7 +307,7 @@
       { title: "Customer", rows: [["Name", val("name")], ["Company", val("company") || "Not given"], ["Email", val("email")], ["Phone", val("phone")], ["Occasion", val("occasion") || "Not given"], ["Allergies or notes", val("notes") || "None"]] }
     ];
     var raw = {}; [].forEach.call(form.elements, function (el) { if (!el.name || el.type === "file" || el.name === "website") return; if (el.type === "radio") { if (el.checked) raw[el.name] = el.value; } else raw[el.name] = el.type === "checkbox" ? el.checked : el.value.trim(); });
-    raw.product = "branded"; raw.b_qty = s.q; raw.style = "Hand-piped logo"; raw.priceTotal = form._total; raw.priceHigh = form._high; raw.priceToConfirm = form._tbc;
+    raw.product = "branded"; raw.b_qty = s.q; raw.style = "Hand-piped logo"; raw.priceTotal = form._total; raw.detail = s.detail; raw.priceToConfirm = form._tbc;
     var record = { id: id, source: "website", status: "new", name: val("name"), email: val("email"), phone: val("phone"),
       product: "Branded biscuits", event: val("occasion"), date_needed: val("date") || null,
       budget: total, answers: groups, files: uploaded, raw: raw };
