@@ -16,7 +16,7 @@
     function piping(q) { return 0.20; }  // icing outline price per biscuit
   function packaging(q) { return q <= 18 ? 0 : q <= 30 ? 3.5 : q < 50 ? 4 : 6.5; }
   function postage(q) { return q <= 20 ? 9 : q <= 50 ? 11 : null; }  // same for every product
-  var LEAD_WORKING_DAYS = 10, CUSTOM_BOW_DAYS = 14;
+  var LEAD_WORKING_DAYS = 10, CUSTOM_BOW_DAYS = 21;
   // Bank holidays in England (no baking days)
   var HOLIDAYS = ["2026-12-25", "2026-12-28", "2027-01-01", "2027-03-26", "2027-03-29", "2027-05-03", "2027-05-31", "2027-08-30", "2027-12-27", "2027-12-28",
     "2028-01-03", "2028-04-14", "2028-04-17", "2028-05-01", "2028-05-29", "2028-08-28", "2028-12-25", "2028-12-26"];
@@ -113,7 +113,7 @@
   function state() {
     var q = qty(), more = val("qty") === "more";
     var s = { q: q, more: more, shape: val("shape"), piping: val("piping"), pearls: val("piping") && val("pearls"),
-      wrap: val("wrap"), bow: val("bow"), method: val("method") };
+      wrap: val("wrap"), bow: val("bow"), bowStyle: val("bowStyle") || "Standard satin bow", method: val("method") };
     s.customBow = s.wrap === "bow" && s.bow === "custom";
     s.canPost = !more && q && q <= 50 && s.wrap === "sealed";
     return s;
@@ -145,7 +145,7 @@
     // Dates
     var min = earliest(s.customBow), dateEl = $("date");
     dateEl.min = min;
-    $("dateHint").textContent = "The earliest date you can choose is " + nice(min) + (s.customBow ? ", as custom bow colours need at least 2 weeks." : ", as photo biscuits need at least 10 working days.") +
+    $("dateHint").textContent = "The earliest date you can choose is " + nice(min) + (s.customBow ? ", as custom bow colours need at least 3 weeks." : ", as photo biscuits need at least 10 working days.") +
       (s.method === "post" ? " Posted orders are sent a few days before this date." : "");
     if (dateEl.value && dateEl.value < min) dateEl.value = "";
 
@@ -163,7 +163,7 @@
     var n = s.q || 0;
     if (s.piping) { var pr = piping(n); lines.push(["Hand-piped outline" + (val("pipingColour") ? " (" + val("pipingColour") + ")" : ""), money(pr * n)]); total += pr * n; }
     if (s.pearls) lines.push([val("pearlColour") + " edible pearls", "Free"]);
-    var wrapName = { box: "White box, no wrapping", sealed: "Individually heat-sealed", bow: "Individually wrapped with " + (s.customBow ? (val("bowCustom") || "custom") : s.bow.toLowerCase()) + " bow" }[s.wrap];
+    var wrapName = { box: "White box, no wrapping", sealed: "Individually heat-sealed", bow: "Individually wrapped, " + (s.customBow ? (val("bowCustom") || "custom") : s.bow.toLowerCase()) + " " + s.bowStyle.toLowerCase() }[s.wrap];
     lines.push([wrapName, "Included"]);
     if (n) { var p = s.method === "post" ? packaging(n) : 0; lines.push([s.method === "post" ? "Postal packaging" : "Packaging", p ? money(p) : "Free"]); total += p; }
     if (s.method === "collection") lines.push(["Collection, Edmonton N9 (I'll arrange a time)", "Free"]);

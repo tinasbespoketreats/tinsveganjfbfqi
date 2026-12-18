@@ -368,3 +368,6 @@ h1 em,h2 em{font-style:normal;color:var(--lilac-text)}
 #barTotal{white-space:nowrap;font-size:19px}
 .pb-total b{white-space:nowrap}
 @media (max-width:1100px){.pb-total{flex-wrap:wrap}}
+.pb-choices.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pb-choices.two .pb-choice.hp-pic{padding-left:40px}
+@media (max-width:640px){.pb-choices.two{grid-template-columns:1fr}}
