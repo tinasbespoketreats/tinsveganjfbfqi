@@ -26,7 +26,7 @@
     "2028-01-03", "2028-04-14", "2028-04-17", "2028-05-01", "2028-05-29", "2028-08-28", "2028-12-25", "2028-12-26"];
   var DRAFT = "tbt-photo-order";
   // Days Tina is closed (customers can't choose these)
-  var BLOCKED_DAYS = { "2026-12-24": "Christmas Eve", "2026-12-25": "Christmas Day", "2026-12-31": "New Year's Eve", "2027-01-01": "New Year's Day", "2027-01-07": "Thursday 7 January" };
+  var BLOCKED_DAYS = { "2026-12-24": "Christmas Eve", "2026-12-25": "Christmas Day", "2026-12-31": "New Year's Eve", "2027-01-01": "New Year's Day", "2027-01-07": "Thursday 7 January", "2027-01-16": "Saturday 16 January" };
 
   var form = document.getElementById("pbForm");
   if (!form) return;

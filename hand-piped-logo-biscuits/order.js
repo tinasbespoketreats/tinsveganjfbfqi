@@ -28,6 +28,8 @@
   var HOLIDAYS = ["2026-12-25", "2026-12-28", "2027-01-01", "2027-03-26", "2027-03-29", "2027-05-03", "2027-05-31", "2027-08-30", "2027-12-27", "2027-12-28",
     "2028-01-03", "2028-04-14", "2028-04-17", "2028-05-01", "2028-05-29", "2028-08-28", "2028-12-25", "2028-12-26"];
   var DRAFT = "tbt-logo-order";
+  // Days Tina is closed (customers can't choose these)
+  var BLOCKED_DAYS = { "2026-12-24": "Christmas Eve", "2026-12-25": "Christmas Day", "2026-12-31": "New Year's Eve", "2027-01-01": "New Year's Day", "2027-01-07": "Thursday 7 January", "2027-01-16": "Saturday 16 January" };
 
   var form = document.getElementById("pbForm");
   if (!form) return;
@@ -255,6 +257,7 @@
     if (s.method === "post" && !val("address")) need.push(["address", "your postal address"]);
     if (!val("date")) need.push(["date", "your date"]);
     else if (val("date") < $("date").min) need.push(["date", "a date on or after " + nice($("date").min)]);
+    else if (BLOCKED_DAYS[val("date")]) need.push(["date", "another date (I'm closed on " + BLOCKED_DAYS[val("date")] + ")"]);
     if (!files.length) need.push(["photos", "your logo or artwork (PNG)"]);
     if (!val("name")) need.push(["name", "your name"]);
     if (!/^\S+@\S+\.\S+$/.test(val("email"))) need.push(["email", "a valid email"]);
