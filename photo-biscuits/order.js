@@ -138,7 +138,7 @@
     var post = form.querySelector('input[name="method"][value="post"]');
     post.disabled = !s.canPost;
     $("postChoice").classList.toggle("off", !s.canPost);
-    $("postSmall").textContent = s.canPost ? "£9 for up to 20 biscuits, £11 for 21 to 35, £13 for 36 to 50. Posted orders are sealed in cellophane to keep them fresh." :
+    $("postSmall").textContent = s.canPost ? "Posted orders are sealed in cellophane to keep them fresh." :
       (s.more || (s.q && s.q > 50)) ? "Not available for orders of more than 50 biscuits. Hand delivery is recommended for large orders." : "Choose “individually heat-sealed, no bow” to post your order.";
     if (!s.canPost && post.checked) { form.querySelector('input[name="method"][value="collection"]').checked = true; s.method = "collection"; }
     // White box only can't be posted (handled above) and is for collection/delivery
