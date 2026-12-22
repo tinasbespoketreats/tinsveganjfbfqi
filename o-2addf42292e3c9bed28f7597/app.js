@@ -102,6 +102,31 @@ function viewOrders() {
   <div class="stack" id="list">${list.length ? list.map(o => { const s = sums(o); return `<button class="docket" data-open="${esc(o.id)}">${dateTab(o.eventDate)}<div style="min-width:0"><strong>${esc(o.customerName)}</strong> ${o.example ? '<span class="pill">Example</span>' : ''}${isWeb(o) ? WEB_PILL : ''}<div class="muted small">${esc(what(o))} · ${esc({delivery: 'Hand delivery', post: 'Postage', collection: 'Collection'}[o.fulfilment] || 'Delivery not set')}</div>${o.allergies ? `<div class="allergy small">Allergy: ${esc(o.allergies)}</div>` : ''}</div><div class="sum"><strong>${gbp(s.income)}</strong><br>${s.outstanding ? `<span class="pill pay">${gbp(s.outstanding)} to pay</span>` : '<span class="pill done">Paid</span>'}</div></button>`; }).join('') : `<div class="empty">No orders match. Try "All" or add a new order.</div>`}</div>`;
 }
 
+/* Customer emails: a thank-you when an order is paid, and tracking numbers for posted orders (sent from Tina's Gmail through the Google connection) */
+const trackUrl = n => 'https://www.royalmail.com/track-your-item#/tracking-results/' + encodeURIComponent(String(n || '').replace(/\s+/g, ''));
+const firstOf = o => (o.customerName || '').trim().split(/\s+/)[0] || 'there';
+const SIGN = "\n\nSpeak soon,\nChristina\nTina's Bespoke Treats\n07960 310180 · tinasbespoketreats.com";
+function thanksText(o) {
+  const h = handover(o), when = h.date ? fmt(h.date) : '';
+  const how = o.fulfilment === 'post' ? 'I\'ll post your order by Royal Mail Tracked 24' + (when ? ' on ' + when : '') + ', and I\'ll email you the tracking number as soon as it\'s sent.'
+    : o.fulfilment === 'delivery' ? 'I\'ll hand deliver your order' + (when ? ' on ' + when : '') + (h.time ? ' at ' + h.time : '') + '.'
+    : 'Your order will be ready to collect from Edmonton N9' + (when ? ' on ' + when : '') + (h.time ? ' at ' + h.time : '') + '. I\'ll message you to confirm the time.';
+  return 'Hi ' + firstOf(o) + ',\n\nThank you so much for your payment. Your order is now confirmed! 💜\n\nYour order: ' + what(o) + '\nPaid: ' + gbp(sums(o).income) + '\n\n' + how
+    + '\n\nIf you have any questions, just reply to this email. Thank you for supporting my small business!' + SIGN;
+}
+function trackingText(o, no) {
+  return 'Hi ' + firstOf(o) + ',\n\nGood news, your order is on its way! 📦\n\nIt has been sent by Royal Mail Tracked 24.\nTracking number: ' + no + '\nTrack your parcel: ' + trackUrl(no)
+    + '\n\nWhen it arrives, please open it straight away and keep your biscuits somewhere cool and dry, out of the fridge.\n\nI hope you love them!' + SIGN;
+}
+// Sends the thank-you once per order (never for website orders, which get Stripe's confirmation). force = Tina pressed the button.
+async function sendThanks(o, force) {
+  if (!o || isWeb(o) || !o.balancePaid || !o.email || (o.thanksSentAt && !force) || o.example) return;
+  if (!S.cal) { toast('Paid. Connect Google (Calendar and email) so thank-you emails send by themselves.'); return; }
+  try { await calPost(S.cal, {action: 'mail', to: o.email, subject: "Thank you for your order 💜 Tina's Bespoke Treats", body: thanksText(o)});
+    await S.db.doc('orders/' + o.id).update({thanksSentAt: today(), updatedAt: new Date().toISOString()}); toast('Thank-you email sent to ' + firstOf(o)); }
+  catch (x) { toast("Paid, but the thank-you email didn't send. Open the order and press Send thank-you email now."); }
+}
+
 function viewOrder() {
   const o = S.orders.find(x => x.id === S.open);
   if (!o) { location.hash = '#orders'; return; }
@@ -120,6 +145,10 @@ function viewOrder() {
   ${o.orderType === 'sample' ? `<div class="notice"><span><b>Sample box.</b> If they book a full order, take ${gbp(PRICING.sample.price)} off it.</span></div>` : ''}
   ${o.allergies ? `<div class="notice bad"><span class="allergy">Allergies: ${esc(o.allergies)}</span></div>` : ''}
   <div class="total" id="payBox"><div><span>Treats</span><span>${gbp(s.treats)}</span></div>${sendsOut(o) ? `<div><span>${o.fulfilment === 'post' ? 'Postage' : 'Delivery'}</span><span>${gbp(s.delivery)}</span></div>` : ''}<div class="big"><span>Order income</span><span>${gbp(s.income)}</span></div><div><span>Expenses on this order</span><span>${gbp(s.costs)}</span></div>${costRows(o)}<div><span>Profit</span><span class="${s.profit < 0 ? 'neg' : ''}">${gbp(s.profit)}</span></div><div><span>Deposit received</span><span>${gbp(s.deposit)}</span></div><div class="big"><span>Payment outstanding</span><span>${gbp(s.outstanding)}</span></div></div>
+  ${o.balancePaid && !isWeb(o) && o.status !== 'Cancelled' ? `<section class="card"><h3>Thank-you email</h3>${o.thanksSentAt ? `<span>Sent to ${esc(o.email)} on ${fmt(o.thanksSentAt)}.</span>` : o.email ? `<span class="hint">Your thank-you email goes to them by itself when you mark the order as paid.</span><div class="row"><button id="thanksSend">Send thank-you email now</button></div>` : '<span class="hint">Add their email address (Edit order) to send a thank-you email.</span>'}</section>` : ''}
+  ${o.fulfilment === 'post' && o.status !== 'Cancelled' ? `<section class="card" id="trackCard"><h3>Tracking number</h3>${o.trackingSentAt ? `<span>Sent to ${esc(o.email)} on ${fmt(o.trackingSentAt)}: <b>${esc(o.trackingNumber)}</b>. <a href="${trackUrl(o.trackingNumber)}" target="_blank" rel="noopener">Track it</a></span><p class="hint">Need to change it? Type the new number below and send again.</p>` : `<p class="hint">Type the Royal Mail tracking number when you post it. Your customer gets an email with the number and a link to track it, and the order is marked as posted.</p>`}
+    <div class="row"><input type="text" id="trackNo" maxlength="40" placeholder="e.g. AB123456789GB" value="${esc(o.trackingSentAt ? '' : o.trackingNumber || '')}" style="flex:1 1 200px;text-transform:uppercase" autocomplete="off"><button class="primary" id="trackSend">${o.trackingSentAt ? 'Send new number' : 'Send tracking to customer'}</button></div>
+    <p class="err" id="trackErr" role="alert" hidden></p></section>` : ''}
   <div class="row">${s.outstanding ? `<button class="primary" id="paid">Mark balance as paid</button>` : o.balancePaid ? '<button id="unpaid">Undo balance paid</button>' : ''}<button id="edit">Edit order</button></div>
   ${S.cal ? `<section class="card"><h3>Google Calendar</h3><span>${calEvents(o).length ? `This order's ${calEvents(o).map(x => ({make: 'make day', post: 'post day', hand: h.label === 'Deliver' ? 'delivery' : h.label.toLowerCase()})[x.key]).join(', ').replace(/, ([^,]*)$/, ' and $1')} ${calEvents(o).length > 1 ? 'are' : 'is'} in your Google Calendar, with a reminder on the day. Changes you make here update it by themselves.` : o.example ? 'Example orders are not put in your calendar.' : o.status === 'Cancelled' ? 'Cancelled, so it has been taken out of your calendar.' : 'Add a make, post, delivery or collection date and it will go in your calendar.'}</span></section>`
   : `<section class="card"><h3>Add to Google Calendar</h3><div class="row">${cal.length ? cal.map(([l, u]) => `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${esc(l)}</a>`).join('') : '<span class="muted">Add dates to the order to use this.</span>'}</div><a href="#calendar" class="small">Put every order in your calendar automatically, with reminders</a></section>`}
@@ -155,7 +184,20 @@ function viewOrder() {
     if (on && notPaid()) { ev.target.checked = false; return; }
     await upd(on ? {made: true, handedOver: true, status: 'Completed'} : {handedOver: false, status: o.made ? 'Ready' : 'In progress'}, on ? 'Marked as ' + hLabel + '. Order completed.' : 'Marked as not ' + hLabel + ' yet'); viewOrder(); });
   if (S.toPay) { S.toPay = false; const pb = app.querySelector('#payBox'); if (pb) { pb.classList.add('flash'); requestAnimationFrame(() => (app.querySelector('#paid') || pb).scrollIntoView({block: 'center'})); } }
-  app.querySelector('#paid')?.addEventListener('click', () => upd({balancePaid: true, balancePaidDate: today()}, 'Balance marked as paid'));
+  app.querySelector('#paid')?.addEventListener('click', async () => { await upd({balancePaid: true, balancePaidDate: today()}, 'Balance marked as paid'); await sendThanks(S.orders.find(x => x.id === o.id)); viewOrder(); });
+  app.querySelector('#thanksSend')?.addEventListener('click', async ev => { ev.target.disabled = true; await sendThanks(o, true); viewOrder(); });
+  app.querySelector('#trackSend')?.addEventListener('click', async ev => {
+    const no = app.querySelector('#trackNo').value.replace(/\s+/g, '').toUpperCase(), er = app.querySelector('#trackErr'), bad = m => { er.textContent = m; er.hidden = false; ev.target.disabled = false; };
+    er.hidden = true;
+    if (no.length < 8) return bad('Type the tracking number from your Royal Mail receipt.');
+    if (!o.email) return bad('This order has no email address. Press Edit order and add it first.');
+    if (!S.cal) return bad('Connect Google first (Calendar and email, at the bottom of the page), so the order book can send emails.');
+    ev.target.disabled = true; ev.target.textContent = 'Sending…';
+    try { await calPost(S.cal, {action: 'mail', to: o.email, subject: "Your Tina's Bespoke Treats order is on its way 📦", body: trackingText(o, no)}); }
+    catch (x) { ev.target.textContent = 'Send tracking to customer'; return bad("The email didn't send: " + x.message + '. Check your connection and try again.'); }
+    const done = s.outstanding ? {} : {made: true, handedOver: true, status: 'Completed'};
+    await upd({trackingNumber: no, trackingSentAt: today(), ...done}, 'Tracking number sent to ' + firstOf(o) + (s.outstanding ? '' : '. Order marked as posted.'));
+    viewOrder(); });
   app.querySelector('#unpaid')?.addEventListener('click', () => upd({balancePaid: false, balancePaidDate: ''}, 'Balance marked as unpaid'));
   app.querySelector('#edit').onclick = () => { location.hash = '#edit'; };
   app.querySelector('#del').onclick = () => { document.getElementById('delrow').innerHTML = `<span>Delete this order for good?</span><button class="danger" id="delyes">Yes, delete it</button><button id="delno">Keep it</button>`;
@@ -709,6 +751,7 @@ function viewForm(o) {
       TB.removeFiles(imgs.removed).catch(() => {});
       try { const fe = !editing && localStorage.getItem(FROM_ENQ); if (fe) { localStorage.removeItem(FROM_ENQ); enqSave(fe, {order_id: ref.id, status: 'confirmed'}); } } catch (x) {}
       S.dirty = false; S.open = ref.id; toast('Order saved'); location.hash = '#order'; calSync([S.orders.find(x => x.id === ref.id)]);
+      if (d.balancePaid && !o.balancePaid) sendThanks(S.orders.find(x => x.id === ref.id) || {...keep, ...d, id: ref.id});
     } catch (x) { btn.disabled = false; fail("That didn't save. Your entries are still here, so check your connection and press Save again."); }
   });
 }
