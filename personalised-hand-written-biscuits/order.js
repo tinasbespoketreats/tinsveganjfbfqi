@@ -22,8 +22,8 @@
   var CUTTER_FIRST = 9, CUTTER_EXTRA = 4.25;               // custom cutters
   var MAX_POST = 50;
   function cutterCost(n) { return n ? CUTTER_FIRST + (n - 1) * CUTTER_EXTRA : 0; }
-  function packaging(q) { return q <= 18 ? 0 : q <= 30 ? 3.5 : 4; }
-  function postage(q) { return q <= 20 ? 9 : q <= MAX_POST ? 11 : null; }
+  function packaging(q) { return 0; }  // packaging is included in postage & packaging
+  function postage(q) { return q <= 20 ? 9 : q <= 35 ? 11 : q <= MAX_POST ? 13 : null; }
   // Bows: heat-sealed wrapping is free, a satin bow is charged by order size
   function bowFee(q) { return q <= 10 ? 1 : q <= 15 ? 1.5 : q <= 20 ? 2.5 : q <= 30 ? 3 : q <= 40 ? 4 : q <= 50 ? 6.5 : null; }
   var LEAD_WORKING_DAYS = 10, CUSTOM_BOW_DAYS = 21;
@@ -148,8 +148,8 @@
     var post = form.querySelector('input[name="method"][value="post"]');
     post.disabled = !s.canPost;
     $("postChoice").classList.toggle("off", !s.canPost);
-    $("postSmall").textContent = s.canPost ? "£9 for up to 20 biscuits, £11 for 21 to 50. Posted orders are sealed in cellophane to keep them fresh." :
-      (s.q && s.q > MAX_POST) ? "Not available for orders of more than 50 biscuits. Hand delivery is recommended for large orders." : "£9 for up to 20 biscuits, £11 for 21 to 50. Choose “individually heat-sealed, no bow” to post your order.";
+    $("postSmall").textContent = s.canPost ? "£9 for up to 20 biscuits, £11 for 21 to 35, £13 for 36 to 50. Posted orders are sealed in cellophane to keep them fresh." :
+      (s.q && s.q > MAX_POST) ? "Not available for orders of more than 50 biscuits. Hand delivery is recommended for large orders." : "£9 for up to 20 biscuits, £11 for 21 to 35, £13 for 36 to 50.";
     if (!s.canPost && post.checked) { form.querySelector('input[name="method"][value="collection"]').checked = true; s.method = "collection"; }
     // White box only can't be posted (handled above) and is for collection/delivery
     $("postcodeWrap").hidden = s.method !== "delivery";
@@ -166,7 +166,7 @@
     if (dateEl.value && dateEl.value < min) dateEl.value = "";
 
     // Packaging note
-    $("packNote").textContent = !s.q ? "" : s.method === "post" ? "Postal packaging for " + s.q + " biscuits: " + (packaging(s.q) ? money(packaging(s.q)) : "free") + "." : "Packaging is free for collection and hand delivery.";
+    $("packNote").textContent = !s.q ? "" : s.method === "post" ? "Packaging is included in your postage & packaging price." : "Packaging is free for collection and hand delivery.";
 
     // Summary
     var lines = [], total = 0, tbc = [];
@@ -184,7 +184,7 @@
     var wrapName = { box: "White box, no wrapping", sealed: "Individually heat-sealed", bow: "Individually wrapped, " + (s.customBow ? (val("bowCustom") || "custom") : s.bow.toLowerCase()) + " " + s.bowStyle.toLowerCase() }[s.wrap];
     if (s.wrap === "bow" && n) { var bf = bowFee(n); lines.push([wrapName, bf === null ? "To confirm" : money(bf)]); if (bf !== null) total += bf; }
     else lines.push([wrapName, "Included"]);
-    if (n) { var p = s.method === "post" ? packaging(n) : 0; lines.push([s.method === "post" ? "Postal packaging" : "Packaging", p ? money(p) : "Free"]); total += p; }
+    if (n) { var p = s.method === "post" ? packaging(n) : 0; if (s.method !== "post") lines.push(["Packaging", "Free"]); total += p; }
     if (s.method === "collection") lines.push(["Collection, Edmonton N9 (I'll arrange a time)", "Free"]);
     var dq = $("delivQuote"); dq.hidden = s.method !== "delivery";
     if (s.method === "delivery") {
@@ -200,7 +200,7 @@
           deliv.state === "error" ? "I couldn't work out the price just now, so I'll confirm it with you." : "Enter your postcode to see your delivery price.";
       }
     }
-    if (s.method === "post") { var pc = postage(n); lines.push(["Royal Mail Tracked 24", money(pc)]); total += pc; }
+    if (s.method === "post") { var pc = postage(n); lines.push(["Royal Mail Tracked 24 postage & packaging", money(pc)]); total += pc; }
     $("sumLines").innerHTML = lines.map(function (l) { return "<dt>" + esc(l[0]) + "</dt><dd>" + esc(l[1]) + "</dd>"; }).join("");
     var t = money(total) + (tbc.length ? " +" : "");
     $("sumTotal").textContent = t; $("barTotal").textContent = t;
@@ -334,7 +334,7 @@
       } catch (e) { failed++; }
     }
     btn.textContent = "Sending…";
-    var methodName = { collection: "Collection from Edmonton N9", delivery: "Hand delivery to " + val("postcode") + ", " + val("slot"), post: "Royal Mail Tracked 24" }[s.method];
+    var methodName = { collection: "Collection from Edmonton N9", delivery: "Hand delivery to " + val("postcode") + ", " + val("slot"), post: "Royal Mail Tracked 24 (postage & packaging)" }[s.method];
     var total = money(form._total) + (form._tbc.length ? " plus " + form._tbc.join(" and ") + " to confirm" : "");
     var groups = [
       { title: "Personalised hand-written biscuits", rows: [["Names and messages", val("wording")], ["Font", val("font") || "See uploaded picture"], ["Shape", s.custom ? "Custom (" + s.cutters + " cutter" + (s.cutters > 1 ? "s" : "") + ")" : s.shape], ["Quantity", s.q + " biscuits: " + KINDS.filter(function (k) { return s.mix[k[0]]; }).map(function (k) { return s.mix[k[0]] + " " + k[3]; }).join(", ")],
