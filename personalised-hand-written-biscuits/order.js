@@ -16,7 +16,7 @@
   // Prices
   // Per biscuit, by how much writing there is
   var OUTLINE_EACH = 0.20;  // hand-piped outline, same as photo biscuits
-  var EACH = { age: 3.5, name: 3.8, sentence: 4 }, MIN_QTY = 10;
+  var EACH = { age: 3.5, name: 3.5, sentence: 4 }, MIN_QTY = 10;
   var KINDS = [["age", "qtyAge", "age biscuit", "age biscuits"], ["name", "qtyName", "name biscuit", "name biscuits"], ["sentence", "qtyMsg", "message biscuit", "message biscuits"]];
   var COLOUR_FEE = 4.5, COLOUR_FEE_OVER = 20;              // coloured fondant base, orders over 20
   var CUTTER_FIRST = 9, CUTTER_EXTRA = 4.25;               // custom cutters
