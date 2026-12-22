@@ -384,3 +384,9 @@ h1 em,h2 em{font-style:normal;color:var(--lilac-text)}
 .hp-mix small{font-weight:400;color:var(--muted);font-size:13.5px;line-height:1.35}
 .hp-mix .pb-field{align-content:end}
 @media (max-width:640px){.hp-mix{grid-template-columns:1fr}}
+.prod-grid .cat-card,.prod-grid .cat-card:nth-child(4),.prod-grid .cat-card:nth-child(5){grid-column:span 2}
+@media (max-width:900px){.prod-grid .cat-card,.prod-grid .cat-card:nth-child(4),.prod-grid .cat-card:nth-child(5){grid-column:span 1}}
+.prod-grid .num{font-size:15px;letter-spacing:0;text-transform:none;color:var(--purple);font-weight:800}
+.hp-seo h2{margin-bottom:6px}
+.hp-seo h3{margin-top:10px}
+.main-nav .panel a small{display:block;font-weight:600;color:var(--muted);font-size:12.5px}
