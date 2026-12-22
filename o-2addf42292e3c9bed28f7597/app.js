@@ -105,12 +105,13 @@ function viewOrders() {
 /* Customer emails: a thank-you when an order is paid, and tracking numbers for posted orders (sent from Tina's Gmail through the Google connection) */
 const trackUrl = n => 'https://www.royalmail.com/track-your-item#/tracking-results/' + encodeURIComponent(String(n || '').replace(/\s+/g, ''));
 const firstOf = o => (o.customerName || '').trim().split(/\s+/)[0] || 'there';
+const COLLECT_ADDR = '130 Oaklands Avenue, Edmonton, London N9 7LJ';
 const SIGN = "\n\nSpeak soon,\nChristina\nTina's Bespoke Treats\n07960 310180 · tinasbespoketreats.com";
 function thanksText(o) {
   const h = handover(o), when = h.date ? fmt(h.date) : '';
   const how = o.fulfilment === 'post' ? 'I\'ll post your order by Royal Mail Tracked 24' + (when ? ' on ' + when : '') + ', and I\'ll email you the tracking number as soon as it\'s sent.'
     : o.fulfilment === 'delivery' ? 'I\'ll hand deliver your order' + (when ? ' on ' + when : '') + (h.time ? ' at ' + h.time : '') + '.'
-    : 'Your order will be ready to collect from Edmonton N9' + (when ? ' on ' + when : '') + (h.time ? ' at ' + h.time : '') + '. I\'ll message you to confirm the time.';
+    : 'Your order will be ready to collect' + (when ? ' on ' + when : '') + (h.time ? ' at ' + h.time : '') + ' from my registered home kitchen:\n' + COLLECT_ADDR + '\nI\'ll message you to confirm the time.';
   return 'Hi ' + firstOf(o) + ',\n\nThank you so much for your payment. Your order is now confirmed! 💜\n\nYour order: ' + what(o) + '\nPaid: ' + gbp(sums(o).income) + '\n\n' + how
     + '\n\nIf you have any questions, just reply to this email. Thank you for supporting my small business!' + SIGN;
 }
