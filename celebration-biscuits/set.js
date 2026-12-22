@@ -87,7 +87,7 @@
 
   function update() {
     var method = val("method"), lines = [], tbc = [];
-    var q = SET.each ? Math.max(0, parseInt(val("qty"), 10) || 0) : 0, total = SET.each ? q * SET.each : SET.price;
+    var q = SET.each ? Math.max(0, parseInt(val("qty"), 10) || 0) : (SET.count || 0), total = SET.each ? q * SET.each : SET.price;
     form._qty = q;
     if (SET.each) {
       var canPost = q >= SET.min && q <= 50, pr = form.querySelector('input[name="method"][value="post"]');
@@ -144,7 +144,7 @@
     if (SET.each) {
       if (form._qty < SET.min) need.push(["qty", "at least " + SET.min + " biscuits"]);
       if (!val("names")) need.push(["names", "the names for your biscuits"]);
-    } else if (!val("childName")) need.push(["childName", "the name for the name biscuits"]);
+    } else if (!SET.noName && !val("childName")) need.push(["childName", "the name for the name biscuits"]);
     if (method === "post" && !val("postAddress")) need.push(["postAddress", "your postal address"]);
     if (method === "collection" && !val("collectTime")) need.push(["collectTime", "your collection time"]);
     if (!val("date")) need.push(["date", "your date"]);
