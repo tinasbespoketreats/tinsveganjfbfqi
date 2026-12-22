@@ -154,6 +154,7 @@
     if (!s.canPost && post.checked) { form.querySelector('input[name="method"][value="collection"]').checked = true; s.method = "collection"; }
     // White box only can't be posted (handled above) and is for collection/delivery
     $("postcodeWrap").hidden = s.method !== "delivery";
+    $("collectWrap").hidden = s.method !== "collection";
     $("slotWrap").hidden = s.method !== "delivery";
     $("addressWrap").hidden = s.method === "collection";
     $("addressLabel").textContent = s.method === "delivery" ? "Delivery address" : "Postal address";
@@ -187,7 +188,7 @@
     if (s.wrap === "bow" && n) { var bf = bowFee(n); lines.push([wrapName, bf === null ? "To confirm" : money(bf)]); if (bf !== null) total += bf; }
     else lines.push([wrapName, "Included"]);
     if (n) { var p = s.method === "post" ? packaging(n) : 0; if (s.method !== "post") lines.push(["Packaging", "Free"]); total += p; }
-    if (s.method === "collection") lines.push(["Collection, Edmonton N9 (I'll arrange a time)", "Free"]);
+    if (s.method === "collection") lines.push(["Collection, Edmonton N9" + (val("collectTime") ? ", " + val("collectTime") : ""), "Free"]);
     var dq = $("delivQuote"); dq.hidden = s.method !== "delivery";
     if (s.method === "delivery") {
       var df = delivFee(val("slot") === "10am to 1.30pm");
@@ -256,6 +257,7 @@
     if (s.method === "delivery" && !val("postcode")) need.push(["postcode", "your delivery postcode"]);
     if (s.method === "delivery" && !val("address")) need.push(["address", "your delivery address"]);
     if (s.method === "post" && !val("address")) need.push(["address", "your postal address"]);
+    if (s.method === "collection" && !val("collectTime")) need.push(["collectTime", "your collection time"]);
     if (!val("date")) need.push(["date", "your date"]);
     else if (val("date") < $("date").min) need.push(["date", "a date on or after " + nice($("date").min)]);
     else if (BLOCKED_DAYS[val("date")]) need.push(["date", "another date (I'm closed on " + BLOCKED_DAYS[val("date")] + ")"]);
@@ -295,7 +297,7 @@
     var s = state(), id = uuid(), failed = 0;
     var uploaded = [];
     btn.textContent = "Sending…";
-    var methodName = { collection: "Collection from Edmonton N9", delivery: "Hand delivery to " + val("postcode") + ", " + val("slot"), post: "Royal Mail Tracked 24 (postage & packaging)" }[s.method];
+    var methodName = { collection: "Collection from Edmonton N9 at " + (val("collectTime") || "time not chosen"), delivery: "Hand delivery to " + val("postcode") + ", " + val("slot"), post: "Royal Mail Tracked 24 (postage & packaging)" }[s.method];
     var total = money(form._total) + (form._tbc.length ? " plus " + form._tbc.join(" and ") + " to confirm" : "");
     var groups = [
       { title: "Stamped message biscuits", rows: [["Names and messages", val("wording")], ["Shapes", s.q + " biscuits: " + SHAPES.filter(function (k) { return s.mix[k[0]]; }).map(function (k) { return s.mix[k[0]] + " " + k[2]; }).join(", ")],

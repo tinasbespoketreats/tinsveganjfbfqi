@@ -95,7 +95,7 @@
     lines.push(["Individually wrapped in cellophane", "Included"]);
     form._deliv = null; form._far = false;
     var dq = $("delivQuote"), morning = form.querySelector('input[name="slot"][value="10am to 1.30pm"]'), eve = form.querySelector('input[name="slot"][value="7pm to 9.30pm"]'), late = form.querySelector('input[name="slot"][value="' + ZONE_SLOT + '"]');
-    if (method === "collection") lines.push(["Collection, Edmonton N9" + (val("collectTime") ? ", " + val("collectTime").toLowerCase() : ""), "Free"]);
+    if (method === "collection") lines.push(["Collection, Edmonton N9" + (val("collectTime") ? ", " + val("collectTime") : ""), "Free"]);
     else {
       var d = delivInfo();
       var zone = !!(d && d.zone);
@@ -127,6 +127,7 @@
   function check() {
     var need = [], method = val("method");
     if (!val("childName")) need.push(["childName", "the name for the name biscuits"]);
+    if (method === "collection" && !val("collectTime")) need.push(["collectTime", "your collection time"]);
     if (!val("date")) need.push(["date", "your date"]);
     else if (val("date") < $("date").min) need.push(["date", "a date on or after " + nice($("date").min)]);
     else if (BLOCKED_DAYS[val("date")]) need.push(["date", "another date (I'm closed on " + BLOCKED_DAYS[val("date")] + ")"]);
@@ -161,7 +162,7 @@
     if (!check()) return;
     var btn = this; btn.disabled = true; btn.textContent = "Sending…";
     var id = uuid(), method = val("method");
-    var methodName = method === "collection" ? "Collection from Edmonton N9, " + val("collectTime") : "Hand delivery to " + deliv.dest.postcode + ", " + val("slot");
+    var methodName = method === "collection" ? "Collection from Edmonton N9 at " + val("collectTime") : "Hand delivery to " + deliv.dest.postcode + ", " + val("slot");
     var groups = [
       { title: SET.name, rows: [["Set", SET.contents], ["Name on the biscuits", val("childName")], ["Number biscuits", val("age") || "Not given"], ["Notes", val("notes") || "None"]] },
       { title: "Getting the order", rows: [["Method", methodName], ["Date", nice(val("date"))]].concat(method === "delivery" ? [["Delivery address", val("address")], ["Delivery estimate", "About " + Math.round(form._deliv.miles) + " miles there and back, about " + form._deliv.mins + " mins each way" + (form._deliv.zone ? ", congestion zone (after 8pm)" : "")]] : []) },
