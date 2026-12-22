@@ -16,13 +16,10 @@
   // Prices
   // Per biscuit, by how much writing there is
   var OUTLINE_EACH = 0.20;  // hand-piped outline, same as photo biscuits
-  // Edible logo pricing: £3.50 each (minimum 12). Launch offer: order 50 or more and get 20 complimentary biscuits,
-  // for orders placed up to and including OFFER_ENDS. After that date the offer switches itself off.
-  var MIN_QTY = 12, OFFER_FROM = 50, FREE_BISCUITS = 20, MAX_BUY = 150, OFFER_ENDS = "2027-02-22";
-  function offerOn() { var d = new Date(); var t = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); return t <= OFFER_ENDS; }
-  function eachPrice(q) { return 3.5; }
-  function freeCount(q) { return offerOn() && q >= OFFER_FROM ? FREE_BISCUITS : 0; }
-  if (!offerOn()) [].forEach.call(document.querySelectorAll(".offer-only"), function (el) { el.hidden = true; });
+  // Edible logo pricing: £3.50 each (minimum 12); 50 or more = £2.45 each (30% off), always.
+  var MIN_QTY = 12, BULK_FROM = 50, BULK_EACH = 2.45, EACH_PRICE = 3.5, MAX_BUY = 150;
+  function eachPrice(q) { return q >= BULK_FROM ? BULK_EACH : EACH_PRICE; }
+  function freeCount(q) { return 0; }
   var COLOUR_FEE = 4.5, COLOUR_FEE_OVER = 20;              // coloured fondant base, orders over 20
   var CUTTER_FIRST = 9, CUTTER_EXTRA = 4.25;               // custom cutters
   var MAX_POST = 50;
@@ -176,13 +173,12 @@
     var lines = [], total = 0, tbc = [];
     var n = s.q && s.q >= MIN_QTY ? s.made : 0;   // biscuits made, including complimentary ones
     $("qtyHint").textContent = s.q && s.q < MIN_QTY ? "The minimum order is " + MIN_QTY + " biscuits." :
-      s.q >= OFFER_FROM ? "🎁 You get " + FREE_BISCUITS + " complimentary biscuits: " + s.made + " biscuits in total." :
-      offerOn() && s.q >= OFFER_FROM - 10 ? "Order " + OFFER_FROM + " or more and get " + FREE_BISCUITS + " complimentary biscuits (offer ends 22 February)." : "";
+      s.q >= BULK_FROM ? "🎉 Bulk price: " + money(BULK_EACH) + " each, saving " + money(s.q * (EACH_PRICE - BULK_EACH)) + "." :
+      s.q >= BULK_FROM - 15 ? "Order " + BULK_FROM + " or more and pay just " + money(BULK_EACH) + " each. " + BULK_FROM + " biscuits would be " + money(BULK_FROM * BULK_EACH) + "." : "";
     var shapeName = s.custom ? "custom shape" : s.shape.toLowerCase();
     if (n && s.q > MAX_BUY) { lines.push([s.q + " " + shapeName + " edible logo biscuits", "To confirm"]); tbc.push("the price for more than " + MAX_BUY + " biscuits"); }
     else if (n) {
       var each = eachPrice(s.q); lines.push([s.q + " " + shapeName + " edible logo biscuits (" + money(each) + " each)", money(s.q * each)]); total += s.q * each;
-      if (freeCount(s.q)) lines.push([freeCount(s.q) + " complimentary edible logo biscuits", "Free"]);
     }
     if (!n) lines.push(["Edible logo biscuits", "Min. " + MIN_QTY]);
     if (s.custom) { lines.push([s.cutters + " custom cutter" + (s.cutters > 1 ? "s" : ""), money(cutterCost(s.cutters))]); total += cutterCost(s.cutters); }
