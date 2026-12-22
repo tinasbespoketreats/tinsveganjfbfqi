@@ -18,7 +18,8 @@
   var OUTLINE_EACH = 0.20;  // hand-piped outline, same as photo biscuits
   var EACH = { age: 3.5, name: 3.5, sentence: 4 }, MIN_QTY = 10;
   var KINDS = [["age", "qtyAge", "age biscuit", "age biscuits"], ["name", "qtyName", "name biscuit", "name biscuits"], ["sentence", "qtyMsg", "message biscuit", "message biscuits"]];
-  var COLOUR_FEE = 4.5, COLOUR_FEE_OVER = 20;              // coloured fondant base, orders over 20
+  var COLOUR_FEE = 4.5, COLOUR_FEE_OVER = 20, BLACK_PER_10 = 2.5;  // black fondant: £2.50 for every 10 biscuits
+               // coloured fondant base, orders over 20
   var CUTTER_FIRST = 9, CUTTER_EXTRA = 4.25;               // custom cutters
   var MAX_POST = 50;
   function cutterCost(n) { return n ? CUTTER_FIRST + (n - 1) * CUTTER_EXTRA : 0; }
@@ -119,6 +120,7 @@
   function num(n) { var m = parseInt(val(n), 10); return isNaN(m) || m < 0 ? 0 : m; }
   function mix() { var o = {}; KINDS.forEach(function (k) { o[k[0]] = num(k[1]); }); return o; }
   function qty() { var m = mix(); return m.age + m.name + m.sentence; }
+  function isBlack(c) { return /^\s*(plain\s+)?black\s*$/i.test(c || ""); }
   function isWhite(c) { return !c || /^\s*(plain\s+)?white\s*$/i.test(c); }
 
   function state() {
@@ -128,7 +130,7 @@
     s.outlineType = val("outlineType") || "none"; s.outline = s.outlineType !== "none"; s.pearls = s.outlineType === "piped" && !!val("pearls");
     s.custom = s.shape === "Custom";
     s.cutters = s.custom ? parseInt(val("cutters"), 10) || 1 : 0;
-    s.colourFee = !isWhite(val("fondant")) && q > COLOUR_FEE_OVER ? COLOUR_FEE : 0;
+    s.colourFee = isBlack(val("fondant")) ? Math.ceil(q / 10) * BLACK_PER_10 : !isWhite(val("fondant")) && q > COLOUR_FEE_OVER ? COLOUR_FEE : 0;
     s.customBow = s.wrap === "bow" && s.bow === "custom";
     s.canPost = q && q <= MAX_POST;
     return s;

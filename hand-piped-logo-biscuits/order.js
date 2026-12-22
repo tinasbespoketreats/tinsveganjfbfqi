@@ -15,7 +15,8 @@
   // Per biscuit, by how detailed the logo is
   var EACH = { simple: 4, lines: 4.5, image: 5 }, MIN_QTY = 10;
   var DETAIL = { simple: "simple text", lines: "multiple lines of text", image: "images and text" };
-  var COLOUR_FEE = 4.5, COLOUR_FEE_OVER = 20;              // coloured fondant base, orders over 20
+  var COLOUR_FEE = 4.5, COLOUR_FEE_OVER = 20, BLACK_PER_10 = 2.5;  // black fondant: £2.50 for every 10 biscuits
+               // coloured fondant base, orders over 20
   var CUTTER_FIRST = 9, CUTTER_EXTRA = 4.25;               // custom cutters
   var MAX_POST = 50;
   function cutterCost(n) { return n ? CUTTER_FIRST + (n - 1) * CUTTER_EXTRA : 0; }
@@ -114,6 +115,7 @@
   }
 
   function qty() { var m = parseInt(val("qty"), 10); return isNaN(m) ? null : m; }
+  function isBlack(c) { return /^\s*(plain\s+)?black\s*$/i.test(c || ""); }
   function isWhite(c) { return !c || /^\s*(plain\s+)?white\s*$/i.test(c); }
 
   function state() {
@@ -122,7 +124,7 @@
       wrap: val("wrap"), bow: val("bow"), bowStyle: val("bowStyle") || "Standard satin bow", method: val("method") };
     s.custom = s.shape === "Custom";
     s.cutters = s.custom ? parseInt(val("cutters"), 10) || 1 : 0;
-    s.colourFee = !isWhite(val("fondant")) && q > COLOUR_FEE_OVER ? COLOUR_FEE : 0;
+    s.colourFee = isBlack(val("fondant")) ? Math.ceil(q / 10) * BLACK_PER_10 : !isWhite(val("fondant")) && q > COLOUR_FEE_OVER ? COLOUR_FEE : 0;
     s.customBow = s.wrap === "bow" && s.bow === "custom";
     s.canPost = q && q <= MAX_POST;
     return s;

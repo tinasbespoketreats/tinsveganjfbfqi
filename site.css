@@ -404,3 +404,14 @@ h1 em,h2 em{font-style:normal;color:var(--lilac-text)}
 .work-vids video{width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:18px;box-shadow:var(--shadow);background:var(--lilac-soft)}
 .work-vids figcaption{font-size:14px;font-weight:700;color:var(--muted)}
 @media (max-width:640px){.work-grid{display:grid;grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:64%;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;padding-bottom:6px;margin-right:calc(-1 * var(--gr))}.work-grid figure{scroll-snap-align:start}.work-vids{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.work-vids figcaption{font-size:12px}}
+/* ---------- Stamped message biscuits ---------- */
+.st-shapes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.st-shape{display:grid;gap:4px;justify-items:center;text-align:center;border:2px solid var(--lilac-line);border-radius:14px;padding:16px 10px 12px;background:#fff;min-width:0}
+.st-shape.on{border-color:var(--purple);background:var(--lilac-soft)}
+.st-shape b{font-size:15px;line-height:1.3}
+.st-shape small{color:var(--muted);font-size:13.5px;line-height:1.35}
+.st-shape input{width:100%;max-width:120px;margin-top:6px;text-align:center;font:700 17px var(--body);color:var(--ink);border:1.5px solid var(--lilac-line);border-radius:12px;padding:10px;background:#fff}
+.st-shape input:focus{border-color:var(--purple);outline:2px solid var(--lilac-soft)}
+.shape.circle.sm{width:30px;height:30px;margin:7px}
+.shape.hexagon{clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%)}
+@media (max-width:640px){.st-shapes{grid-template-columns:repeat(2,minmax(0,1fr))}}
