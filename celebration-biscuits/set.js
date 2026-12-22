@@ -113,9 +113,9 @@
     if (SET.fixed) { lines.push([SET.fixed[0], money(SET.fixed[1])]); total += SET.fixed[1]; }
     if (SET.bows) {
       var custom = val("bow") === "custom";
-      $("bowCustomWrap").hidden = !custom;
+      if ($("bowCustomWrap")) $("bowCustomWrap").hidden = !custom;
       var bf = q >= (SET.min || 1) ? bowFee(q) : 0;
-      lines.push(["Individually wrapped, " + (custom ? (val("bowCustom") || "custom colour") : val("bow")).toLowerCase() + " " + (val("bowStyle") || "bow on top").toLowerCase(), money(bf)]); total += bf;
+      lines.push(["Individually wrapped, " + (custom ? (val("bowCustom") || "custom colour") : (val("bow") || "satin")).toLowerCase() + " " + (val("bowStyle") || "bow on top").toLowerCase(), money(bf)]); total += bf;
     } else lines.push([SET.wrapLine || "Individually wrapped in cellophane", "Included"]);
     form._deliv = null; form._far = false;
     var dq = $("delivQuote"), morning = form.querySelector('input[name="slot"][value="10am to 1.30pm"]'), eve = form.querySelector('input[name="slot"][value="7pm to 9.30pm"]'), late = form.querySelector('input[name="slot"][value="' + ZONE_SLOT + '"]');
@@ -155,7 +155,7 @@
       if (form._qty < SET.min) need.push(["qty", "at least " + SET.min + " biscuits"]);
       if (SET.message) { if (!val("message")) need.push(["message", "the names and date for your stamp"]); }
       else if (!val("names")) need.push(["names", "the names for your biscuits"]);
-      if (SET.bows && val("bow") === "custom" && !val("bowCustom")) need.push(["bowCustom", "your bow colour"]);
+      if (SET.bows && (val("bow") === "custom" ? !val("bowCustom") : !val("bow"))) need.push([val("bow") === "custom" ? "bowCustom" : "bow", "your bow colour"]);
     } else if (!SET.noName && !val("childName")) need.push(["childName", "the name for the name biscuits"]);
     if (method === "post" && !val("postAddress")) need.push(["postAddress", "your postal address"]);
     if (method === "collection" && !val("collectTime")) need.push(["collectTime", "your collection time"]);
