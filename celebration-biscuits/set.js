@@ -91,7 +91,7 @@
     if (dateEl.value && dateEl.value < min) dateEl.value = "";
     $("dateHint").textContent = "The earliest date you can choose is " + nice(min) + ", as this set needs at least 2 weeks’ notice.";
     $("dateLabel").textContent = method === "delivery" ? "Delivery date" : "Collection date";
-    lines.push([SET.name + (val("childName") ? " for " + val("childName") : ""), money(SET.price)]);
+    lines.push([SET.name + (val("childName") ? " for " + val("childName") : "") + (val("age") ? ", number " + val("age") : ""), money(SET.price)]);
     lines.push(["Individually wrapped in cellophane", "Included"]);
     form._deliv = null; form._far = false;
     var dq = $("delivQuote"), morning = form.querySelector('input[name="slot"][value="10am to 1.30pm"]'), eve = form.querySelector('input[name="slot"][value="7pm to 9.30pm"]'), late = form.querySelector('input[name="slot"][value="' + ZONE_SLOT + '"]');
@@ -163,12 +163,12 @@
     var id = uuid(), method = val("method");
     var methodName = method === "collection" ? "Collection from Edmonton N9, " + val("collectTime") : "Hand delivery to " + deliv.dest.postcode + ", " + val("slot");
     var groups = [
-      { title: SET.name, rows: [["Set", SET.contents], ["Name on the biscuits", val("childName")], ["Notes", val("notes") || "None"]] },
+      { title: SET.name, rows: [["Set", SET.contents], ["Name on the biscuits", val("childName")], ["Number biscuits", val("age") || "Not given"], ["Notes", val("notes") || "None"]] },
       { title: "Getting the order", rows: [["Method", methodName], ["Date", nice(val("date"))]].concat(method === "delivery" ? [["Delivery address", val("address")], ["Delivery estimate", "About " + Math.round(form._deliv.miles) + " miles there and back, about " + form._deliv.mins + " mins each way" + (form._deliv.zone ? ", congestion zone (after 8pm)" : "")]] : []) },
       { title: "Price", rows: form._lines.concat([["Total", money(form._total)]]) },
       { title: "Customer", rows: [["Name", val("name")], ["Email", val("email")], ["Phone", val("phone")], ["Allergies or notes", val("notes") || "None"]] }
     ];
-    var raw = { product: "set", set: SET.id, childName: val("childName"), method: method, collectTime: val("collectTime"), slot: val("slot"), postcode: val("postcode"), address: val("address"), date: val("date"), priceTotal: form._total, notes: val("notes") };
+    var raw = { product: "set", set: SET.id, childName: val("childName"), age: val("age"), method: method, collectTime: val("collectTime"), slot: val("slot"), postcode: val("postcode"), address: val("address"), date: val("date"), priceTotal: form._total, notes: val("notes") };
     var record = { id: id, source: "website", status: "new", name: val("name"), email: val("email"), phone: val("phone"),
       product: "Custom biscuits", event: SET.name, date_needed: val("date") || null, budget: money(form._total), answers: groups, files: [], raw: raw };
     var ok = await save(record, "Order 🍪 - " + record.name + " (" + SET.name + ")", groups);
@@ -176,7 +176,7 @@
     if (ok === "saved" && CFG.checkout) {
       btn.textContent = "Opening secure checkout…";
       try {
-        var r3 = await fetch(CFG.checkout, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ product: "set", set: SET.id, id: id, childName: val("childName"), method: method, postcode: val("postcode"), slot: val("slot"), date: val("date"), name: val("name"), email: val("email") }) });
+        var r3 = await fetch(CFG.checkout, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ product: "set", set: SET.id, id: id, childName: val("childName"), age: val("age"), method: method, postcode: val("postcode"), slot: val("slot"), date: val("date"), name: val("name"), email: val("email") }) });
         var c = await r3.json();
         if (c.url) {
           if (window.gtag) gtag("event", "begin_checkout", { item_category: "Celebration sets", value: form._total, currency: "GBP" });
