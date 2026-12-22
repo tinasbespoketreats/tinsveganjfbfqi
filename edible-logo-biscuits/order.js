@@ -209,11 +209,11 @@
     $("sumLines").innerHTML = lines.map(function (l) { return "<dt>" + esc(l[0]) + "</dt><dd>" + esc(l[1]) + "</dd>"; }).join("");
     var t = money(total) + (tbc.length ? " +" : "");
     $("sumTotal").textContent = t; $("barTotal").textContent = t;
-    $("sumExtra").textContent = tbc.length ? "Plus " + tbc.join(" and ") + ", which I'll confirm with you, so this one comes in as an order request and I'll email you a payment link." : "";
+    $("sumExtra").textContent = tbc.length ? "Plus " + tbc.join(" and ") + ", which I'll confirm with you, so this one comes in as an order request and I'll email you my business bank details to pay by transfer." : "";
     form._total = total;
     var canBuy = !tbc.length && total > 0;
     if (!$("pbSend").disabled) $("pbSend").textContent = canBuy ? "Buy now · " + money(total) : "Send my order request";
-    $("payNote").textContent = canBuy ? "Secure checkout by Stripe. Cards, Apple Pay and Google Pay accepted. Your order and date are confirmed once paid." : "No payment is taken now. I'll check your order and email you a payment link to confirm it.";
+    $("payNote").textContent = canBuy ? "Secure checkout by Stripe. Cards, Apple Pay and Google Pay accepted. Your order and date are confirmed once paid." : "No payment is taken now. I'll check your order and email you my business bank details to pay by transfer.";
     $("barBtn").textContent = canBuy ? "Buy now" : "Review & send";
  form._lines = lines; form._tbc = tbc;
     saveDraft();
@@ -381,7 +381,7 @@
         }
       } catch (e) {}
       $("pbDoneTitle").textContent = "Thank you, your order is in! 💜";
-      $("pbDoneText").textContent = "Checkout couldn't open just now, but I've got your order. I'll email you a payment link shortly. Your order and date are confirmed once paid in full.";
+      $("pbDoneText").textContent = "Checkout couldn't open just now, but I've got your order. I'll email you my business bank details to pay by transfer shortly. Your order and date are confirmed once paid in full.";
     }
     if (failed || !saved) { $("pbPhotoWarn").textContent = "Some of your files couldn't upload. Please email them to orders@tinasbespoketreats.com and mention your name."; $("pbPhotoWarn").hidden = false; }
     try { localStorage.removeItem(DRAFT); } catch (e) {}
