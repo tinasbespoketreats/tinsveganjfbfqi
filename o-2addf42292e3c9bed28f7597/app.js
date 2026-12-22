@@ -111,7 +111,7 @@ function thanksText(o) {
   const h = handover(o), when = h.date ? fmt(h.date) : '';
   const how = o.fulfilment === 'post' ? 'I\'ll post your order by Royal Mail Tracked 24' + (when ? ' on ' + when : '') + ', and I\'ll email you the tracking number as soon as it\'s sent.'
     : o.fulfilment === 'delivery' ? 'I\'ll hand deliver your order' + (when ? ' on ' + when : '') + (h.time ? ' at ' + h.time : '') + '.'
-    : 'Your order will be ready to collect' + (when ? ' on ' + when : '') + (h.time ? ' at ' + h.time : '') + ' from my registered home kitchen:\n' + COLLECT_ADDR + '\nI\'ll message you to confirm the time.';
+    : 'Your order will be ready to collect' + (when ? ' on ' + when : '') + (h.time ? ' at ' + h.time : '') + ' from my registered home kitchen:\n' + COLLECT_ADDR + '\n\nRunning late or need to change your time? Please call or text me on 07960 310180 or email orders@tinasbespoketreats.com. If no one is in when you arrive, I can leave your order at the front of the house, under shelter, in a bag. Just let me know.';
   return 'Hi ' + firstOf(o) + ',\n\nThank you so much for your payment. Your order is now confirmed! 💜\n\nYour order: ' + what(o) + '\nPaid: ' + gbp(sums(o).income) + '\n\n' + how
     + '\n\nIf you have any questions, just reply to this email. Thank you for supporting my small business!' + SIGN;
 }
