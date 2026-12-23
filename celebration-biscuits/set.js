@@ -55,6 +55,27 @@
   var form = document.getElementById("setForm");
   if (!form) return;
   var $ = function (id) { return document.getElementById(id); };
+  // Per-biscuit wording boxes (SET.slots = [{ name, n, lines, chars, eg }])
+  if (SET.slots && $("slots")) {
+    var html = "";
+    SET.slots.forEach(function (g, gi) {
+      html += '<div class="st-group"><p class="st-gh"><b>' + g.n + ' × ' + g.name + '</b> · up to ' + g.lines + ' line' + (g.lines > 1 ? 's' : '') + ', ' + g.chars + ' letters a line</p><div class="st-slots">';
+      for (var k = 0; k < g.n; k++) html += '<label class="st-slot"><span>' + g.name + ' ' + (k + 1) + '</span><textarea rows="' + g.lines + '" data-g="' + gi + '" name="slot_' + gi + '_' + k + '" placeholder="' + (g.eg[k % g.eg.length] || "") + '"></textarea></label>';
+      html += "</div></div>";
+    });
+    $("slots").innerHTML = html;
+    $("slots").addEventListener("input", function (e) {
+      var t = e.target; if (!t.dataset || t.dataset.g === undefined) return;
+      var g = SET.slots[+t.dataset.g], v = t.value.toUpperCase().split("\n").slice(0, g.lines).map(function (l) { return l.slice(0, g.chars); }).join("\n");
+      if (v !== t.value) { var pos = t.selectionStart; t.value = v; try { t.setSelectionRange(pos, pos); } catch (x) {} }
+    });
+  }
+  function slotText() {
+    if (!SET.slots) return "";
+    var out = [];
+    SET.slots.forEach(function (g, gi) { for (var k = 0; k < g.n; k++) { var el = form.elements["slot_" + gi + "_" + k]; out.push(g.name + " " + (k + 1) + ": " + ((el && el.value.trim()) ? el.value.trim().replace(/\n/g, " / ") : "(blank)")); } });
+    return out.join("\n");
+  }
   var started = Date.now(), homeAt = null, deliv = { pc: "", state: "", dest: null }, timer;
   function money(n) { return "£" + n.toFixed(2); }
   function val(n) { var el = form.elements[n]; if (!el) return ""; if (el.length && !el.tagName) { for (var i = 0; i < el.length; i++) if (el[i].checked) return el[i].value; return ""; } return (el.value || "").trim(); }
@@ -117,6 +138,7 @@
       var bf = q >= (SET.min || 1) ? bowFee(q) : 0;
       lines.push(["Individually wrapped, " + (custom ? (val("bowCustom") || "custom colour") : (val("bow") || "satin")).toLowerCase() + " " + (val("bowStyle") || "bow on top").toLowerCase(), money(bf)]); total += bf;
     } else lines.push([SET.wrapLine || "Individually wrapped in cellophane", "Included"]);
+    if (form.elements.pearls) lines.push([val("pearls") === "No pearls" ? "No pearls" : "White pearl details", "Included"]);
     form._deliv = null; form._far = false;
     var dq = $("delivQuote"), morning = form.querySelector('input[name="slot"][value="10am to 1.30pm"]'), eve = form.querySelector('input[name="slot"][value="7pm to 9.30pm"]'), late = form.querySelector('input[name="slot"][value="' + ZONE_SLOT + '"]');
     if (method === "collection") lines.push(["Collection, Edmonton N9" + (val("collectTime") ? ", " + val("collectTime") : ""), "Free"]);
@@ -156,6 +178,9 @@
       if (SET.message) { if (!val("message")) need.push(["message", SET.messageNeed || "the names and date for your stamp"]); }
       else if (!val("names")) need.push(["names", "the names for your biscuits"]);
       if (SET.bows && (val("bow") === "custom" ? !val("bowCustom") : !val("bow"))) need.push([val("bow") === "custom" ? "bowCustom" : "bow", "your bow colour"]);
+    } else if (SET.slots) {
+      var blank = 0; SET.slots.forEach(function (g, gi) { for (var k = 0; k < g.n; k++) { var el = form.elements["slot_" + gi + "_" + k]; if (!el || !el.value.trim()) blank++; } });
+      if (blank) need.push(["slots", "the wording for every biscuit (" + blank + " still blank)"]);
     } else if (!SET.noName && !val("childName")) need.push(["childName", "the name for the name biscuits"]);
     if (method === "post" && !val("postAddress")) need.push(["postAddress", "your postal address"]);
     if (method === "collection" && !val("collectTime")) need.push(["collectTime", "your collection time"]);
@@ -196,12 +221,12 @@
     var methodName = method === "collection" ? "Collection from Edmonton N9 at " + val("collectTime") : method === "post" ? "Royal Mail Tracked 24 (postage & packaging)" : "Hand delivery to " + deliv.dest.postcode + ", " + val("slot");
     var groups = [
       { title: SET.name, rows: SET.each ? [["Set", SET.contents], ["Quantity", form._qty + " biscuits"]].concat(SET.message ? [[SET.messageLabel || "Stamp wording", val("message")], ["Bow", (val("bow") === "custom" ? val("bowCustom") : val("bow")) + ", " + val("bowStyle")]] : [["Names", val("names")], ["Colour of names", val("textColour") || "Red"]]).concat([["Notes", val("notes") || "None"]])
-        : [["Set", SET.contents]].concat(SET.noName && !val("childName") ? [] : [[SET.nameLabel || "Name on the biscuits", val("childName") || "Not given"]]).concat(form.elements.age ? [["Age", val("age")]] : []).concat(SET.bows ? [["Bow", (val("bow") || "White") + ", " + (val("bowStyle") || "bow on top")]] : []).concat([["Notes", val("notes") || "None"]]) },
+        : [["Set", SET.contents]].concat(SET.noName && !val("childName") ? [] : [[SET.nameLabel || "Name on the biscuits", val("childName") || "Not given"]]).concat(form.elements.age ? [["Age", val("age")]] : []).concat(SET.slots ? [["Wording", slotText()]] : []).concat(form.elements.pearls ? [["Pearls", val("pearls")]] : []).concat(SET.bows ? [["Bow", (val("bow") || "White") + ", " + (val("bowStyle") || "bow on top")]] : []).concat([["Notes", val("notes") || "None"]]) },
       { title: "Getting the order", rows: [["Method", methodName], ["Date", nice(val("date"))]].concat(method === "post" ? [["Postal address", val("postAddress")]] : []).concat(method === "delivery" ? [["Delivery address", val("address")], ["Delivery estimate", "About " + Math.round(form._deliv.miles) + " miles there and back, about " + form._deliv.mins + " mins each way" + (form._deliv.zone ? ", congestion zone (after 8pm)" : "")]] : []) },
       { title: "Price", rows: form._lines.concat([["Total", money(form._total)]]) },
       { title: "Customer", rows: [["Name", val("name")], ["Email", val("email")], ["Phone", val("phone")], ["Allergies or notes", val("notes") || "None"]] }
     ];
-    var raw = { product: "set", set: SET.id, qty: form._qty, message: val("message"), bow: val("bow") === "custom" ? val("bowCustom") : val("bow"), bowStyle: val("bowStyle"), names: val("names"), textColour: val("textColour"), postAddress: val("postAddress"), childName: val("childName"), age: val("age"), method: method, collectTime: val("collectTime"), slot: val("slot"), postcode: val("postcode"), address: val("address"), date: val("date"), priceTotal: form._total, notes: val("notes") };
+    var raw = { product: "set", set: SET.id, wording: slotText(), pearls: val("pearls"), qty: form._qty, message: val("message"), bow: val("bow") === "custom" ? val("bowCustom") : val("bow"), bowStyle: val("bowStyle"), names: val("names"), textColour: val("textColour"), postAddress: val("postAddress"), childName: val("childName"), age: val("age"), method: method, collectTime: val("collectTime"), slot: val("slot"), postcode: val("postcode"), address: val("address"), date: val("date"), priceTotal: form._total, notes: val("notes") };
     var record = { id: id, source: "website", status: "new", name: val("name"), email: val("email"), phone: val("phone"),
       product: "Custom biscuits", event: SET.name, date_needed: val("date") || null, budget: money(form._total), answers: groups, files: [], raw: raw };
     var ok = await save(record, "Order 🍪 - " + record.name + " (" + SET.name + ")", groups);

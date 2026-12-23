@@ -415,3 +415,10 @@ h1 em,h2 em{font-style:normal;color:var(--lilac-text)}
 .shape.circle.sm{width:30px;height:30px;margin:7px}
 .shape.hexagon{clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%)}
 @media (max-width:640px){.st-shapes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Set wording boxes */
+.st-group{margin:14px 0 4px}
+.st-gh{margin:0 0 8px;font-size:15px}
+.st-slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.st-slot{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.st-slot textarea{font:700 16px/1.35 var(--body);letter-spacing:.06em;text-transform:uppercase;text-align:center;border:1.5px solid var(--lilac-line);border-radius:12px;padding:8px;resize:none;background:#fff;color:var(--ink)}
+.st-slot textarea:focus{border-color:var(--purple);outline:2px solid var(--lilac-soft)}
