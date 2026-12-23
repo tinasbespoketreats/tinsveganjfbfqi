@@ -153,7 +153,7 @@
     var need = [], method = val("method");
     if (SET.each) {
       if (form._qty < SET.min) need.push(["qty", "at least " + SET.min + " biscuits"]);
-      if (SET.message) { if (!val("message")) need.push(["message", "the names and date for your stamp"]); }
+      if (SET.message) { if (!val("message")) need.push(["message", SET.messageNeed || "the names and date for your stamp"]); }
       else if (!val("names")) need.push(["names", "the names for your biscuits"]);
       if (SET.bows && (val("bow") === "custom" ? !val("bowCustom") : !val("bow"))) need.push([val("bow") === "custom" ? "bowCustom" : "bow", "your bow colour"]);
     } else if (!SET.noName && !val("childName")) need.push(["childName", "the name for the name biscuits"]);
@@ -195,7 +195,7 @@
     var id = uuid(), method = val("method");
     var methodName = method === "collection" ? "Collection from Edmonton N9 at " + val("collectTime") : method === "post" ? "Royal Mail Tracked 24 (postage & packaging)" : "Hand delivery to " + deliv.dest.postcode + ", " + val("slot");
     var groups = [
-      { title: SET.name, rows: SET.each ? [["Set", SET.contents], ["Quantity", form._qty + " biscuits"]].concat(SET.message ? [["Stamp wording", val("message")], ["Bow", (val("bow") === "custom" ? val("bowCustom") : val("bow")) + ", " + val("bowStyle")]] : [["Names", val("names")], ["Colour of names", val("textColour") || "Red"]]).concat([["Notes", val("notes") || "None"]])
+      { title: SET.name, rows: SET.each ? [["Set", SET.contents], ["Quantity", form._qty + " biscuits"]].concat(SET.message ? [[SET.messageLabel || "Stamp wording", val("message")], ["Bow", (val("bow") === "custom" ? val("bowCustom") : val("bow")) + ", " + val("bowStyle")]] : [["Names", val("names")], ["Colour of names", val("textColour") || "Red"]]).concat([["Notes", val("notes") || "None"]])
         : [["Set", SET.contents]].concat(SET.noName ? [] : [["Name on the biscuits", val("childName")]]).concat([["Age", val("age") || "Not given"]]).concat(SET.bows ? [["Bow", (val("bow") || "White") + ", " + (val("bowStyle") || "bow on top")]] : []).concat([["Notes", val("notes") || "None"]]) },
       { title: "Getting the order", rows: [["Method", methodName], ["Date", nice(val("date"))]].concat(method === "post" ? [["Postal address", val("postAddress")]] : []).concat(method === "delivery" ? [["Delivery address", val("address")], ["Delivery estimate", "About " + Math.round(form._deliv.miles) + " miles there and back, about " + form._deliv.mins + " mins each way" + (form._deliv.zone ? ", congestion zone (after 8pm)" : "")]] : []) },
       { title: "Price", rows: form._lines.concat([["Total", money(form._total)]]) },
