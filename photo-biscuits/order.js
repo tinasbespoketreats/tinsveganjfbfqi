@@ -14,7 +14,7 @@
     maxFiles: 10, maxMB: 15
   };
   // Box prices before add-ons
-  var BASE = { 6: 25, 12: 43, 18: 63, 24: 86, 30: 106, 36: 127, 42: 129, 48: 145 };
+  var BASE = { 6: 25, 12: 45, 18: 63, 24: 84, 30: 105, 36: 126, 42: 147, 48: 168 };
     function piping(q) { return 0.20; }  // icing outline price per biscuit
   function packaging(q) { return 0; }  // packaging is included in postage & packaging
   function postage(q) { return q <= 20 ? 9 : q <= 35 ? 11 : q <= 50 ? 13 : null; }  // same for every product
