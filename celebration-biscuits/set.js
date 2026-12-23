@@ -64,6 +64,9 @@
     $("artList").addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) { artFiles.splice(+b.dataset.i, 1); drawArt(); } });
   }
   function drawArt() { $("artList").innerHTML = artFiles.map(function (f, i) { return '<li><span>' + esc(f.name) + '</span><button type="button" data-i="' + i + '">Remove</button></li>'; }).join(""); }
+  // Build-your-own box (SET.mix = [names], SET.base = [count, price], SET.extra = price per biscuit above/below base)
+  function mixCounts() { return SET.mix ? SET.mix.map(function (m, i) { return Math.max(0, parseInt(val("mix_" + i), 10) || 0); }) : null; }
+  function mixText() { var c = mixCounts(); return c ? SET.mix.map(function (m, i) { return c[i] + " × " + m; }).join(", ") : ""; }
   // Per-biscuit wording boxes (SET.slots = [{ name, n, lines, chars, eg }])
   if (SET.slots && $("slots")) {
     var html = "";
@@ -120,7 +123,13 @@
   function update() {
     var method = val("method"), lines = [], tbc = [];
     var tier = SET.sizes ? (SET.sizes.filter(function (z) { return z[0] === (parseInt(val("size"), 10) || 0); })[0] || SET.sizes[0]) : null;
-    var q = SET.each ? Math.max(0, parseInt(val("qty"), 10) || 0) : tier ? tier[0] : (SET.count || 0), total = SET.each ? q * SET.each : tier ? tier[1] : SET.price;
+    var mq = SET.mix ? mixCounts().reduce(function (a, b) { return a + b; }, 0) : 0;
+    var q = SET.each ? Math.max(0, parseInt(val("qty"), 10) || 0) : SET.mix ? mq : tier ? tier[0] : (SET.count || 0), total = SET.each ? q * SET.each : SET.mix ? (mq >= SET.min ? SET.base[1] + (mq - SET.base[0]) * SET.extra : 0) : tier ? tier[1] : SET.price;
+    if (SET.mix) {
+      var mPost = q >= SET.min && q <= 50, mpr = form.querySelector('input[name="method"][value="post"]');
+      if (mpr) { mpr.disabled = !mPost && q >= SET.min; mpr.closest("label").classList.toggle("off", mpr.disabled); if (mpr.disabled && mpr.checked) { form.querySelector('input[name="method"][value="collection"]').checked = true; method = "collection"; } }
+      $("qtyHint").textContent = q < SET.min ? "Your box has " + q + " biscuit" + (q === 1 ? "" : "s") + ". The minimum is " + SET.min + "." : "Your box has " + q + " biscuits: " + money(total) + "." + (q > 50 ? " Boxes over 50 can't be posted." : "");
+    }
     if ($("artWrap")) $("artWrap").hidden = val("design") !== "My own artwork";
     form._qty = q;
     if (SET.each) {
@@ -140,6 +149,7 @@
     $("dateHint").textContent = "The earliest date you can choose is " + nice(min) + ", as this set needs at least " + Math.round(LEAD_DAYS / 7) + " weeks’ notice.";
     $("dateLabel").textContent = method === "delivery" ? "Delivery date" : method === "post" ? "Date you need them by" : "Collection date";
     if (SET.each) lines.push([q + " " + SET.unit + (q === 1 ? "" : "s") + " (" + money(SET.each) + " each)", money(total)]);
+    else if (SET.mix) lines.push([SET.name + ", " + q + " biscuits", q >= SET.min ? money(total) : "Add " + (SET.min - q) + " more"]);
     else if (tier) lines.push([SET.name + ", " + q + " biscuits" + (val("design") === "My own artwork" ? ", your own artwork" : ""), money(total)]);
     else lines.push([SET.name + (val("childName") ? " for " + val("childName") : "") + (val("age") ? ", number " + val("age") : ""), money(SET.price)]);
     if (form.elements.finish) lines.push([val("finish") === "None" ? "No metallic finish" : "Initials finished in " + val("finish").toLowerCase(), "Included"]);
@@ -191,6 +201,7 @@
       if (SET.message) { if (!val("message")) need.push(["message", SET.messageNeed || "the names and date for your stamp"]); }
       else if (!val("names")) need.push(["names", "the names for your biscuits"]);
       if (SET.bows && (val("bow") === "custom" ? !val("bowCustom") : !val("bow"))) need.push([val("bow") === "custom" ? "bowCustom" : "bow", "your bow colour"]);
+    } else if (SET.mix) { if (form._qty < SET.min) need.push(["mix_0", "at least " + SET.min + " biscuits in your box (you have " + form._qty + ")"]);
     } else if (SET.artwork && val("design") === "My own artwork" && !artFiles.length && !val("artNote")) { need.push(["artFiles", "your artwork (add a file, or tell me about it)"]);
     } else if (SET.slots) {
       var blank = 0; SET.slots.forEach(function (g, gi) { for (var k = 0; k < g.n; k++) { var el = form.elements["slot_" + gi + "_" + k]; if (!el || !el.value.trim()) blank++; } });
@@ -235,7 +246,7 @@
     var methodName = method === "collection" ? "Collection from Edmonton N9 at " + val("collectTime") : method === "post" ? "Royal Mail Tracked 24 (postage & packaging)" : "Hand delivery to " + deliv.dest.postcode + ", " + val("slot");
     var groups = [
       { title: SET.name, rows: SET.each ? [["Set", SET.contents], ["Quantity", form._qty + " biscuits"]].concat(SET.message ? [[SET.messageLabel || "Stamp wording", val("message")], ["Bow", (val("bow") === "custom" ? val("bowCustom") : val("bow")) + ", " + val("bowStyle")]].concat(form.elements.finish ? [["Finish", val("finish")]] : []) : [["Names", val("names")], ["Colour of names", val("textColour") || "Red"]]).concat([["Notes", val("notes") || "None"]])
-        : [["Set", SET.contents]].concat(SET.noName && !val("childName") ? [] : [[SET.nameLabel || "Name on the biscuits", val("childName") || "Not given"]]).concat(form.elements.age ? [["Age", val("age")]] : []).concat(SET.sizes ? [["Box size", form._qty + " biscuits"]] : []).concat(SET.artwork ? [["Design", val("design") || "Set design"]].concat(val("design") === "My own artwork" ? [["Artwork notes", val("artNote") || "None"], ["Artwork files", artFiles.length ? artFiles.length + " uploaded (see files)" : "None, customer will send"]] : []) : []).concat(SET.slots ? [["Wording", slotText()]] : []).concat(form.elements.pearls ? [["Pearls", val("pearls")]] : []).concat(SET.bows ? [["Bow", (val("bow") || "White") + ", " + (val("bowStyle") || "bow on top")]] : []).concat([["Notes", val("notes") || "None"]]) },
+        : [["Set", SET.contents]].concat(SET.noName && !val("childName") ? [] : [[SET.nameLabel || "Name on the biscuits", val("childName") || "Not given"]]).concat(form.elements.age ? [["Age", val("age")]] : []).concat(SET.mix ? [["Your box", mixText()], ["Total biscuits", form._qty + " biscuits"]] : []).concat(SET.sizes ? [["Box size", form._qty + " biscuits"]] : []).concat(SET.artwork ? [["Design", val("design") || "Set design"]].concat(val("design") === "My own artwork" ? [["Artwork notes", val("artNote") || "None"], ["Artwork files", artFiles.length ? artFiles.length + " uploaded (see files)" : "None, customer will send"]] : []) : []).concat(SET.slots ? [["Wording", slotText()]] : []).concat(form.elements.pearls ? [["Pearls", val("pearls")]] : []).concat(SET.bows ? [["Bow", (val("bow") || "White") + ", " + (val("bowStyle") || "bow on top")]] : []).concat([["Notes", val("notes") || "None"]]) },
       { title: "Getting the order", rows: [["Method", methodName], ["Date", nice(val("date"))]].concat(method === "post" ? [["Postal address", val("postAddress")]] : []).concat(method === "delivery" ? [["Delivery address", val("address")], ["Delivery estimate", "About " + Math.round(form._deliv.miles) + " miles there and back, about " + form._deliv.mins + " mins each way" + (form._deliv.zone ? ", congestion zone (after 8pm)" : "")]] : []) },
       { title: "Price", rows: form._lines.concat([["Total", money(form._total)]]) },
       { title: "Customer", rows: [["Name", val("name")], ["Email", val("email")], ["Phone", val("phone")], ["Allergies or notes", val("notes") || "None"]] }
@@ -247,7 +258,7 @@
         var ru = await fetch(CFG.supabase + "/storage/v1/object/enquiry-uploads/" + fpath, { method: "POST", headers: { apikey: CFG.key, "Content-Type": artFiles[fi].type || "application/octet-stream", "x-upsert": "false" }, body: artFiles[fi] });
         if (ru.ok) uploaded.push({ path: fpath, name: artFiles[fi].name, label: "Artwork " + (fi + 1) }); } catch (e) {}
     }
-    var raw = { product: "set", set: SET.id, finish: val("finish"), size: SET.sizes ? form._qty : null, design: val("design"), artNote: val("artNote"), wording: slotText(), pearls: val("pearls"), qty: form._qty, message: val("message"), bow: val("bow") === "custom" ? val("bowCustom") : val("bow"), bowStyle: val("bowStyle"), names: val("names"), textColour: val("textColour"), postAddress: val("postAddress"), childName: val("childName"), age: val("age"), method: method, collectTime: val("collectTime"), slot: val("slot"), postcode: val("postcode"), address: val("address"), date: val("date"), priceTotal: form._total, notes: val("notes") };
+    var raw = { product: "set", set: SET.id, mix: mixText(), finish: val("finish"), size: SET.sizes ? form._qty : null, design: val("design"), artNote: val("artNote"), wording: slotText(), pearls: val("pearls"), qty: form._qty, message: val("message"), bow: val("bow") === "custom" ? val("bowCustom") : val("bow"), bowStyle: val("bowStyle"), names: val("names"), textColour: val("textColour"), postAddress: val("postAddress"), childName: val("childName"), age: val("age"), method: method, collectTime: val("collectTime"), slot: val("slot"), postcode: val("postcode"), address: val("address"), date: val("date"), priceTotal: form._total, notes: val("notes") };
     var record = { id: id, source: "website", status: "new", name: val("name"), email: val("email"), phone: val("phone"),
       product: "Custom biscuits", event: SET.name, date_needed: val("date") || null, budget: money(form._total), answers: groups, files: uploaded, raw: raw };
     var ok = await save(record, "Order 🍪 - " + record.name + " (" + SET.name + ")", groups);
@@ -255,7 +266,7 @@
     if (ok === "saved" && CFG.checkout) {
       btn.textContent = "Opening secure checkout…";
       try {
-        var r3 = await fetch(CFG.checkout, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ product: "set", set: SET.id, id: id, qty: form._qty, size: SET.sizes ? form._qty : null, design: val("design"), bow: !!SET.bows, childName: val("childName"), age: val("age"), method: method, postcode: val("postcode"), slot: val("slot"), date: val("date"), name: val("name"), email: val("email") }) });
+        var r3 = await fetch(CFG.checkout, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ product: "set", set: SET.id, id: id, qty: form._qty, mix: mixCounts(), size: SET.sizes ? form._qty : null, design: val("design"), bow: !!SET.bows, childName: val("childName"), age: val("age"), method: method, postcode: val("postcode"), slot: val("slot"), date: val("date"), name: val("name"), email: val("email") }) });
         var c = await r3.json();
         if (c.url) {
           if (window.gtag) gtag("event", "begin_checkout", { item_category: "Celebration sets", value: form._total, currency: "GBP" });
@@ -291,7 +302,7 @@
     if (window.gtag) gtag("event", "generate_lead", { item_category: "Celebration set changes", currency: "GBP" });
   });
 
-  form.addEventListener("input", function (e) { if (e.target.name === "postcode") checkPostcode(); update(); });
+  form.addEventListener("input", function (e) { if (e.target.name === "postcode") checkPostcode(); $("setErr").hidden = true; update(); });
   form.addEventListener("change", update);
   form.addEventListener("submit", function (e) { e.preventDefault(); });
   update();
