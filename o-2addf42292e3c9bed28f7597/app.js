@@ -129,7 +129,7 @@ async function sendThanks(o, force) {
 }
 
 /* Google review request: goes once per completed order, 5 days after the customer receives it (6 days after posting, as Tracked 24 takes a day) */
-const REVIEW_URL = 'https://g.page/r/CTWE_eVSGPRvEAE/review', REVIEW_FROM = '2026-12-27';
+const REVIEW_FROM = '2026-12-27';
 // The customer's first name, or '' when the order has no real name (an email, an @handle, a business, or the website's stand-in).
 function realFirst(o) {
   const n = (o.customerName || '').trim();
@@ -139,26 +139,24 @@ function realFirst(o) {
   return f[0].toUpperCase() + f.slice(1);
 }
 const reviewDay = o => { const d = handover(o).date; return d && d >= REVIEW_FROM ? addDays(d, o.fulfilment === 'post' ? 6 : 5) : ''; };
-const reviewDue = o => o.status === 'Completed' && !o.example && !!o.email && !o.reviewAskedAt && !!reviewDay(o) && reviewDay(o) <= today();
-const REVIEW_PARAS = ['Just wanted to say a massive thank you for ordering with me. I hope you loved your biscuits!', 'I would really appreciate it if you could leave a Google review with some photos when you have a moment. It would mean a lot.'];
-const reviewHi = o => { const f = realFirst(o); return 'Hi' + (f ? ' ' + f : '') + ','; };
-const reviewText = o => [reviewHi(o), ...REVIEW_PARAS, 'Leave a Google review here:\n' + REVIEW_URL, "Thank you,\nChristina\nTina's Bespoke Treats\n07960 310180 · tinasbespoketreats.com"].join('\n\n');
-// The branded version (logo, colours, contact details): the Google script builds it from these parts.
-const reviewBrand = o => ({title: 'Thank you for your order', paras: [reviewHi(o), ...REVIEW_PARAS], button: {label: 'Leave a Google review', url: REVIEW_URL}, sign: 'Thank you,'});
-let reviewBusy = false;
-async function sendReviews() {
-  if (reviewBusy || !S.cal || S.failed) return;
-  reviewBusy = true;
+// Completed orders still waiting for their review email. They're handed to the Google script, which sends each one on its day
+// (once a day, even when the order book is closed) and tells the order book which have gone.
+const reviewWaiting = o => o.status === 'Completed' && !o.example && !!o.email && !o.reviewAskedAt && !!reviewDay(o);
+let reviewRun = false, reviewAgain = false;
+async function syncReviews() {
+  if (reviewRun) { reviewAgain = true; return; }
+  if (!S.cal || S.failed) return;
+  reviewRun = true;
   try {
-    for (const id of S.orders.filter(reviewDue).map(o => o.id)) {
-      const o = S.orders.find(x => x.id === id); if (!o || !reviewDue(o)) continue;
-      const ref = S.db.doc('orders/' + id);
-      await ref.update({reviewAskedAt: today()}); // saved first, so a second open screen can't send it twice
-      try { await calPost(S.cal, {action: 'mail', to: o.email, subject: 'Thank you for your order 🍪', body: reviewText(o), brand: reviewBrand(o)}); toast('Review request sent to ' + (realFirst(o) || o.email)); }
-      catch (x) { await ref.update({reviewAskedAt: ''}); break; } // tries again next time the order book opens
-    }
+    do {
+      reviewAgain = false;
+      const d = await calPost(S.cal, {action: 'reviews', reviews: S.orders.filter(reviewWaiting).map(o => ({id: o.id, to: o.email.trim(), first: realFirst(o), day: reviewDay(o)}))});
+      let n = 0;
+      for (const o of S.orders.filter(o => d.sent && d.sent[o.id] && !o.reviewAskedAt)) { const {id, ...rec} = o; await TB.put('orders', id, {...rec, reviewAskedAt: d.sent[id]}); n++; }
+      if (n) await load();
+    } while (reviewAgain && !S.failed);
   } catch (x) { /* offline: tries again next time */ }
-  finally { reviewBusy = false; }
+  finally { reviewRun = false; }
 }
 
 function viewOrder() {
@@ -180,7 +178,7 @@ function viewOrder() {
   ${o.allergies ? `<div class="notice bad"><span class="allergy">Allergies: ${esc(o.allergies)}</span></div>` : ''}
   <div class="total" id="payBox"><div><span>Treats</span><span>${gbp(s.treats)}</span></div>${sendsOut(o) ? `<div><span>${o.fulfilment === 'post' ? 'Postage' : 'Delivery'}</span><span>${gbp(s.delivery)}</span></div>` : ''}<div class="big"><span>Order income</span><span>${gbp(s.income)}</span></div><div><span>Expenses on this order</span><span>${gbp(s.costs)}</span></div>${costRows(o)}<div><span>Profit</span><span class="${s.profit < 0 ? 'neg' : ''}">${gbp(s.profit)}</span></div><div><span>Deposit received</span><span>${gbp(s.deposit)}</span></div><div class="big"><span>Payment outstanding</span><span>${gbp(s.outstanding)}</span></div></div>
   ${o.balancePaid && !isWeb(o) && o.status !== 'Cancelled' ? `<section class="card"><h3>Thank-you email</h3>${o.thanksSentAt ? `<span>Sent to ${esc(o.email)} on ${fmt(o.thanksSentAt)}.</span>` : o.email ? `<span class="hint">Your thank-you email goes to them by itself when you mark the order as paid.</span><div class="row"><button id="thanksSend">Send thank-you email now</button></div>` : '<span class="hint">Add their email address (Edit order) to send a thank-you email.</span>'}</section>` : ''}
-  ${o.status !== 'Cancelled' && !o.example && reviewDay(o) ? `<section class="card"><h3>Google review request</h3><span class="hint">${o.reviewAskedAt ? `Sent to ${esc(o.email)} on ${fmt(o.reviewAskedAt)}.` : !o.email ? 'Add an email address to this order so it can be sent.' : `Goes to them by itself from ${fmt(reviewDay(o))}, once the order is marked as Completed.`}</span></section>` : ''}
+  ${o.status !== 'Cancelled' && !o.example && reviewDay(o) ? `<section class="card"><h3>Google review request</h3><span class="hint">${o.reviewAskedAt ? `Sent to ${esc(o.email)} on ${fmt(o.reviewAskedAt)}.` : !o.email ? 'Add an email address to this order so it can be sent.' : `${o.status === 'Completed' ? 'Goes to them by itself on' : 'Once the order is marked as Completed, it goes to them by itself on'} ${fmt(reviewDay(o) >= today() ? reviewDay(o) : addDays(today(), 1))} (between 10am and 11am).`}</span></section>` : ''}
   ${o.fulfilment === 'post' && o.status !== 'Cancelled' ? `<section class="card" id="trackCard"><h3>Tracking number</h3>${o.trackingSentAt ? `<span>Sent to ${esc(o.email)} on ${fmt(o.trackingSentAt)}: <b>${esc(o.trackingNumber)}</b>. <a href="${trackUrl(o.trackingNumber)}" target="_blank" rel="noopener">Track it</a></span><p class="hint">Need to change it? Type the new number below and send again.</p>` : `<p class="hint">Type the Royal Mail tracking number when you post it. Your customer gets an email with the number and a link to track it, and the order is marked as posted.</p>`}
     <div class="row"><input type="text" id="trackNo" maxlength="40" placeholder="e.g. AB123456789GB" value="${esc(o.trackingSentAt ? '' : o.trackingNumber || '')}" style="flex:1 1 200px;text-transform:uppercase" autocomplete="off"><button class="primary" id="trackSend">${o.trackingSentAt ? 'Send new number' : 'Send tracking to customer'}</button></div>
     <p class="err" id="trackErr" role="alert" hidden></p></section>` : ''}
@@ -1007,9 +1005,9 @@ const gate = document.getElementById('gate'), shell = [document.querySelector('.
 const showShell = on => { gate.hidden = on; shell.forEach(el => el.hidden = !on); };
 function refDoc(table, id) {
   return {id,
-    set: async data => { const {id: _, ...d} = data; await TB.put(table, id, d); await load(); },
-    update: async patch => { const cur = S[table].find(x => x.id === id) || {}; const {id: _, ...d} = cur; await TB.put(table, id, {...d, ...patch}); await load(); },
-    delete: async () => { await TB.del(table, id); await load(); }};
+    set: async data => { const {id: _, ...d} = data; await TB.put(table, id, d); await load(); if (table === 'orders') syncReviews(); },
+    update: async patch => { const cur = S[table].find(x => x.id === id) || {}; const {id: _, ...d} = cur; await TB.put(table, id, {...d, ...patch}); await load(); if (table === 'orders') syncReviews(); },
+    delete: async () => { await TB.del(table, id); await load(); if (table === 'orders') syncReviews(); }};
 }
 const db = {
   doc: path => { const [t, id] = path.split('/'); return refDoc(t, id); },
@@ -1172,8 +1170,8 @@ async function importStripeNow() {
   } catch (e) { S.stripeMsg = {ok: false, at: Date.now(), error: e.message}; /* no Stripe key yet, or offline: try again next time */ }
   finally { stripeBusy = false; }
 }
-async function enter() { S.db = db; showShell(true); go(); await load(); calCatchUp(); await importStripe(); sendReviews(); }
-document.addEventListener('visibilitychange', async () => { if (!document.hidden && S.db) { await load(); calCatchUp(); await importStripe(); sendReviews(); } });
+async function enter() { S.db = db; showShell(true); go(); await load(); calCatchUp(); await importStripe(); syncReviews(); }
+document.addEventListener('visibilitychange', async () => { if (!document.hidden && S.db) { await load(); calCatchUp(); await importStripe(); syncReviews(); } });
 document.getElementById('out').onclick = async () => { await TB.signOut(); location.reload(); };
 document.getElementById('login').addEventListener('submit', async ev => {
   ev.preventDefault();
