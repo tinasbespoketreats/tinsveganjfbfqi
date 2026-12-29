@@ -26,7 +26,7 @@ function sums(o) {
   const outstanding = o.balancePaid ? 0 : Math.max(0, income - deposit);
   return {treats, delivery, income, costs, deposit, outstanding, profit: income - costs};
 }
-const dueDate = o => o.eventDate;
+const dueDate = o => handover(o).date || o.eventDate;
 function jobs(o) {
   const out = [], s = sums(o), h = handover(o);
   if (o.status === 'Cancelled') return out;
@@ -35,7 +35,6 @@ function jobs(o) {
     if (o.makeDate && !o.made) out.push({date: o.makeDate, kind: 'make', label: 'Make', o});
     if (oldPostDate(o) && !o.handedOver) out.push({date: o.postDate, kind: 'post', label: 'Post', o});
     if (h.date && !o.handedOver) out.push({date: h.date, time: h.time, kind: h.label === 'Post' ? 'post' : 'hand', label: h.label, o});
-    if (o.eventDate && o.eventDate !== h.date) out.push({date: o.eventDate, kind: 'event', label: 'Event', o});
   }
   if (s.outstanding > 0 && dueDate(o)) out.push({date: dueDate(o), kind: 'pay', label: gbp(s.outstanding) + ' due', o});
   return out;

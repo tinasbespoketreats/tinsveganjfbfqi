@@ -165,7 +165,7 @@ function viewOrder() {
   const s = sums(o), h = handover(o), note = [what(o), o.details, o.colourScheme && 'Colours: ' + o.colourScheme, o.allergies && 'ALLERGIES: ' + o.allergies, o.phone && 'Phone: ' + o.phone].filter(Boolean).join('\n');
   const cal = [o.makeDate && ['Make day', calUrl('🍪 Make: ' + o.customerName + ' (' + what(o) + ')', note, o.makeDate)], oldPostDate(o) && ['Post day', calUrl('Post: ' + o.customerName + ' (' + what(o) + ')', note, o.postDate)], h.date && [h.label === 'Post' ? 'Post day' : h.label, calUrl(h.label + ': ' + o.customerName, note + (o.deliveryAddress ? '\nAddress: ' + o.deliveryAddress : ''), h.date, h.time)], s.outstanding && dueDate(o) && ['Payment due', calUrl('Payment due ' + gbp(s.outstanding) + ': ' + o.customerName, note, dueDate(o))]].filter(Boolean);
   const item = (k, v) => v ? `<div><h3>${k}</h3>${esc(v)}</div>` : '';
-  app.innerHTML = `<div class="row between"><div><h2>${esc(o.customerName)} ${isWeb(o) ? WEB_PILL : ''}${refTag(orderRef(o))}</h2><span class="muted">${esc(what(o))} for ${fmt(o.eventDate) || 'date not set'}</span></div>
+  app.innerHTML = `<div class="row between"><div><h2>${esc(o.customerName)} ${isWeb(o) ? WEB_PILL : ''}${refTag(orderRef(o))}</h2><span class="muted">${esc(what(o))} · ${h.date ? ({Deliver: 'Delivery', Post: 'Posting', Collection: 'Collection'}[h.label] || 'Hand over') + ' on ' + fmt(h.date) : 'date not set'}</span></div>
   <div class="row"><label class="lab" for="st">Status</label><select id="st" style="width:auto">${STATUSES.map(x => `<option ${x === o.status ? 'selected' : ''}>${x}</option>`).join('')}</select></div></div>
   ${isWeb(o) ? `<div class="notice web"><span><b>Website order.</b> Bought and paid on your website through Stripe${o.balancePaidDate ? ' on ' + fmt(o.balancePaidDate) : ''}. It counts as <b>Website income</b> on the Money page.${o.needsDates ? ' <b>No dates yet:</b> add them for this product on the <a href="#calendar">Calendar</a> page.' : ''}</span></div>` : ''}
   ${o.status !== 'Cancelled' ? `<section class="card progress"><h3>Progress</h3>
@@ -616,7 +616,7 @@ function viewForm(o) {
     <div class="full">${field('customerName', o.customerName, 'Name')}<div id="nameHits" class="suggest" hidden></div></div>${field('email', o.email, 'Email', 'email')}${field('instagram', o.instagram, 'Instagram', 'text', 'Their username, e.g. @name')}${field('phone', o.phone, 'Phone number', 'tel')}
   </fieldset>
   <fieldset><legend>Dates</legend>
-    ${field('eventDate', o.eventDate, 'Date of event', 'date')}${field('makeDate', o.makeDate, 'Date I need to make these', 'date')}
+    ${field('makeDate', o.makeDate, 'Date I need to make these', 'date')}<p class="hint" style="grid-column:1/-1;margin:0">The day they get it goes under Delivery below (delivery, post or collection date).${o.eventDate && !o.postDate && !o.deliveryDate && !o.collectionDate ? ' They asked for it by <b>' + fmt(o.eventDate) + '</b>.' : ''}</p>
   </fieldset>
   <fieldset><legend>The order</legend>
     <div class="f"><label class="tick"><input type="checkbox" id="biscuits" name="biscuits" ${o.biscuits ? 'checked' : ''}>Biscuits</label><label class="lab" for="biscuitQty">Quantity</label><input type="number" min="0" step="1" inputmode="numeric" id="biscuitQty" name="biscuitQty" value="${esc(o.biscuitQty)}"></div>
@@ -642,11 +642,11 @@ function viewForm(o) {
     <div class="f full"><div class="choices"><label class="tick"><input type="radio" name="fulfilment" id="fDel" value="delivery" ${ful === 'delivery' ? 'checked' : ''}>Hand delivery</label><label class="tick"><input type="radio" name="fulfilment" id="fPost" value="post" ${ful === 'post' ? 'checked' : ''}>Postage</label><label class="tick"><input type="radio" name="fulfilment" id="fCol" value="collection" ${ful === 'collection' ? 'checked' : ''}>Collection</label></div></div>
     <div id="sendBox" class="full" style="display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
       <div class="f" style="grid-column:1/-1"><label for="deliveryAddress">Address</label><textarea id="deliveryAddress" name="deliveryAddress" style="min-height:70px">${esc(o.deliveryAddress)}</textarea></div>
-      <div id="handBox" style="display:contents">${field('deliveryDate', o.deliveryDate, 'Date to be delivered', 'date', 'Leave blank for the event date')}${field('deliveryTime', o.deliveryTime, 'Time to be delivered', 'time')}<div style="grid-column:1/-1">${field('deliveryLocation', o.deliveryLocation, 'Location', 'text', 'Venue, room or drop-off point')}</div></div>
+      <div id="handBox" style="display:contents">${field('deliveryDate', o.deliveryDate || (ful === 'delivery' ? o.eventDate : ''), 'Date to be delivered', 'date')}${field('deliveryTime', o.deliveryTime, 'Time to be delivered', 'time')}<div style="grid-column:1/-1">${field('deliveryLocation', o.deliveryLocation, 'Location', 'text', 'Venue, room or drop-off point')}</div></div>
       <div id="postBox" style="display:contents">${field('postDate', o.postDate, 'Date to be posted', 'date')}${field('postTime', o.postTime, 'Time to be posted', 'time')}<div style="grid-column:1/-1">${field('trackingNumber', o.trackingNumber, 'Tracking number', 'text', 'From the Royal Mail receipt. You can add it after posting.')}</div></div>
     </div>
     <div id="colBox" class="full" style="display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
-      ${field('collectionDate', o.collectionDate, 'Collection date', 'date', 'Leave blank for the event date')}${field('collectionTime', o.collectionTime, 'Collection time', 'time')}
+      ${field('collectionDate', o.collectionDate || (ful === 'collection' ? o.eventDate : ''), 'Collection date', 'date')}${field('collectionTime', o.collectionTime, 'Collection time', 'time')}
     </div>
   </fieldset>
   <fieldset><legend>Payment</legend>
@@ -689,12 +689,15 @@ function viewForm(o) {
     // Dates changed by hand on a website order stay as Tina set them, even if the product's dates change later.
     if (o.stripeId && ((d.postDate || '') !== (o.postDate || '') || (d.collectionDate || '') !== (o.collectionDate || '') || (d.collectionTime || '') !== (o.collectionTime || '') || (d.makeDate || '') !== (o.makeDate || ''))) d.datesFromRule = false;
     if (o.needsDates && (d.postDate || d.collectionDate || d.deliveryDate || d.eventDate)) d.needsDates = false;
+    // There's no separate event date any more: it is the day they get it (delivery, post or collection day), used for sorting, money and payment due.
+    d.eventDate = d.fulfilment === 'delivery' ? d.deliveryDate : d.fulfilment === 'post' ? d.postDate : d.fulfilment === 'collection' ? d.collectionDate : '';
+    if (!d.eventDate) d.eventDate = o.eventDate || '';
     delete d.paidDate; delete d.balanceDue; return d; };
   function sync() {
     const d = read(), s = sums({...o, ...d}), pm = f.querySelector('input[name=payment]:checked').value;
     f.querySelector('#depBox').style.display = pm === 'deposit' ? 'grid' : 'none';
     f.querySelector('#paidBox').hidden = pm !== 'paid';
-    f.querySelector('#dueHint').textContent = pm === 'paid' ? '' : d.eventDate ? 'The rest is due on the event date, ' + fmt(d.eventDate) + '.' : 'The rest is due on the event date.';
+    f.querySelector('#dueHint').textContent = pm === 'paid' ? '' : d.eventDate ? 'The rest is due by ' + fmt(d.eventDate) + '.' : 'The rest is due by the ' + ({delivery: 'delivery', post: 'post', collection: 'collection'}[d.fulfilment] || 'hand-over') + ' date.';
     f.querySelector('#wrapBox').hidden = d.windowBox;
     f.querySelector('#postCello').hidden = d.fulfilment !== 'post'; if (d.fulfilment === 'post') f.cellophane.checked = true;
     f.querySelector('#bowBox').hidden = d.bow !== 'with';
@@ -764,7 +767,7 @@ function viewForm(o) {
     const d = read(), e = f.querySelector('#ferr'), s = sums({...o, ...d});
     const fail = m => { e.textContent = m; e.hidden = false; e.scrollIntoView({block: 'center'}); };
     if (!d.customerName.trim()) return fail("Add the customer's name to save this order.");
-    if (!d.eventDate) return fail('Add the date of the event to save this order.');
+    if (!d.eventDate) return fail(d.fulfilment ? 'Add the ' + ({delivery: 'delivery', post: 'post', collection: 'collection'})[d.fulfilment] + ' date to save this order.' : 'Choose hand delivery, postage or collection, and add the date, to save this order.');
     if (!d.biscuits && !d.cupcakes) return fail('Tick biscuits or cupcakes to save this order.');
     if ((d.biscuits && !d.biscuitQty) || (d.cupcakes && !d.cupcakeQty)) return fail('Add the quantity to save this order.');
     if (s.deposit > s.income) return fail(`The deposit (${gbp(s.deposit)}) is more than the order income (${gbp(s.income)}). Check both amounts.`);
@@ -861,7 +864,7 @@ function viewMoney() {
     <button class="primary" type="submit">Add expense</button>
   </form><p class="err" id="exErr" role="alert" hidden></p></section>
   <section class="stack"><h3>Business expenses in ${esc(name)}</h3>${ex.length ? `<div class="scroll"><table><thead><tr><th>Type</th><th>Date</th><th>Amount</th><th></th></tr></thead><tbody>${ex.map(e => `<tr><td>${esc(e.category || 'Other')}${e.example ? ' <span class="pill">Example</span>' : ''}</td><td>${fmt(e.date, {day: 'numeric', month: 'short'})}</td><td>${gbp(P(e.amount))}</td><td class="exbtns">${e.item && e.item !== e.category ? `<button class="link" data-exmore="${esc(e.id)}" aria-expanded="false">See more</button>` : ''}<button class="link" data-delex="${esc(e.id)}">Remove</button></td></tr>${e.item && e.item !== e.category ? `<tr class="exinfo" id="exi-${esc(e.id)}" hidden><td colspan="4">${esc(e.item)}</td></tr>` : ''}`).join('')}</tbody></table></div>` : '<div class="empty">No business expenses this month.</div>'}</section>
-  <section class="stack"><h3>Orders in ${esc(name)}</h3>${mo.length ? `<div class="scroll"><table><thead><tr><th>Customer</th><th>Event</th><th>Income</th><th>Expenses</th><th>Profit</th></tr></thead><tbody>${mo.map(o => { const s = sums(o); return `<tr class="pick" data-open="${esc(o.id)}" tabindex="0"><td>${esc(o.customerName)}</td><td>${fmt(o.eventDate, {day: 'numeric', month: 'short'})}</td><td>${gbp(s.income)}</td><td>${gbp(s.costs)}</td><td class="${s.profit < 0 ? 'neg' : ''}">${gbp(s.profit)}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">No orders with an event this month.</div>'}</section>${ucHtml}`;
+  <section class="stack"><h3>Orders in ${esc(name)}</h3>${mo.length ? `<div class="scroll"><table><thead><tr><th>Customer</th><th>Date</th><th>Income</th><th>Expenses</th><th>Profit</th></tr></thead><tbody>${mo.map(o => { const s = sums(o); return `<tr class="pick" data-open="${esc(o.id)}" tabindex="0"><td>${esc(o.customerName)}</td><td>${fmt(o.eventDate, {day: 'numeric', month: 'short'})}</td><td>${gbp(s.income)}</td><td>${gbp(s.costs)}</td><td class="${s.profit < 0 ? 'neg' : ''}">${gbp(s.profit)}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">No orders with an event this month.</div>'}</section>${ucHtml}`;
   app.querySelector('#yr').onchange = e => { S.year = e.target.value; S.ym = S.year + S.ym.slice(4); viewMoney(); };
   const ucKeep = () => { const o = app.querySelector('.uc details')?.open; S.ucOpen = true; viewMoney(); if (o) app.querySelector('.uc details').open = true; };
   app.querySelector('#ucBox').addEventListener('toggle', e => { S.ucOpen = e.target.open; });
