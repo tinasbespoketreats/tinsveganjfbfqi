@@ -168,9 +168,10 @@
     // Seasonal sets: a last date (SET.maxDate) and one fixed posting day (SET.postDate).
     if (SET.maxDate) dateEl.max = SET.maxDate;
     if (SET.postDate) {
-      var ppr = form.querySelector('input[name="method"][value="post"]'), canP = SET.postDate >= min;
+      var todayIso = iso(new Date()), ppr = form.querySelector('input[name="method"][value="post"]'), canP = SET.postOrderBy ? todayIso <= SET.postOrderBy : SET.postDate >= min;
       if (ppr) { ppr.disabled = !canP; ppr.closest("label").classList.toggle("off", !canP); if (!canP && ppr.checked) { form.querySelector('input[name="method"][value="collection"]').checked = true; method = "collection"; $("collectWrap").hidden = false; if ($("postWrap")) $("postWrap").hidden = true; } }
       dateEl.closest("label").hidden = method === "post";
+      if (SET.orderBy && todayIso > SET.orderBy) { $("setSend").disabled = true; $("setSend").textContent = "Orders closed"; alertMsg($("setErr"), SET.closedNote || "Sorry, orders for this box are now closed."); }
       if (method === "post") dateEl.value = SET.postDate; else if (dateEl.value === SET.postDate && dateEl.dataset.auto) dateEl.value = "";
       dateEl.dataset.auto = method === "post" ? "1" : "";
     }
@@ -225,7 +226,7 @@
     $("sumLines").innerHTML = lines.map(function (l) { return "<dt>" + esc(l[0]) + "</dt><dd>" + esc(l[1]) + "</dd>"; }).join("");
     $("sumTotal").textContent = money(total); $("barTotal").textContent = money(total);
     form._total = total; form._lines = lines; form._tbc = tbc;
-    $("setSend").textContent = "Buy now · " + money(total);
+    $("setSend").textContent = SET.orderBy && iso(new Date()) > SET.orderBy ? "Orders closed" : "Buy now · " + money(total);
     $("payNote").textContent = CFG.checkout ? "Secure checkout by Stripe. Cards, Apple Pay and Google Pay accepted. Your order and date are confirmed once paid." :
       "Secure card checkout is coming soon. For now your order comes to me and I'll email you my business bank details to pay by transfer. Your order and date are confirmed once paid.";
   }
@@ -287,6 +288,7 @@
   }
 
   $("setSend").addEventListener("click", async function () {
+    if (SET.orderBy && iso(new Date()) > SET.orderBy) { alertMsg($("setErr"), SET.closedNote || "Sorry, orders for this box are now closed."); return; }
     if (form.elements.website.value || Date.now() - started < 5000) return;
     if (!check()) return;
     var btn = this; btn.disabled = true; btn.textContent = "Sending…";
