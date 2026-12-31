@@ -713,3 +713,20 @@ a.ck-logo-wrap:hover .ck-logo{transform:rotate(-4deg) scale(1.02)}
   .hh-slide{aspect-ratio:4/5}
 }
 @media (min-width:701px) and (max-width:900px){.hh-track{border:0;border-radius:24px;box-shadow:0 26px 50px -30px rgba(51,38,74,.5)}}
+
+/* Decorating boxes page: how-to video */
+.howto-grid{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:clamp(28px,5vw,64px);align-items:center}
+.howto-vid{margin:0}
+.howto-vid video{display:block;width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:24px;background:#EDE3F3;box-shadow:0 26px 50px -30px rgba(51,38,74,.5)}
+.howto-copy h2{margin:4px 0 12px}
+.howto-steps{margin:18px 0 22px;padding:0;list-style:none;counter-reset:hs;display:grid;gap:12px}
+.howto-steps li{counter-increment:hs;position:relative;padding-left:44px;color:var(--muted);line-height:1.5}
+.howto-steps li::before{content:counter(hs);position:absolute;left:0;top:-2px;width:30px;height:30px;border-radius:50%;background:var(--lilac-soft);color:var(--purple);font:800 14px/30px var(--body);text-align:center}
+.howto-steps b{color:var(--ink)}
+@media (max-width:760px){
+  .howto-grid{grid-template-columns:minmax(0,1fr)}
+  .howto-vid{max-width:340px;width:100%;justify-self:center}
+  .howto-copy{text-align:center}
+  .howto-steps{text-align:left}
+  .howto-copy .actions{justify-content:center}
+}
