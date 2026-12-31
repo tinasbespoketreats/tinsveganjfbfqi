@@ -67,6 +67,8 @@
   // Build-your-own box (SET.mix = [names], SET.base = [count, price], SET.extra = price per biscuit above/below base)
   function mixCounts() { return SET.mix ? SET.mix.map(function (m, i) { return Math.max(0, parseInt(val("mix_" + i), 10) || 0); }) : null; }
   // Custom/other shape fee: either a count box in the mix (SET.custom.index) or a drop-down choice (SET.custom.field = value).
+  // Price per pack can depend on the chosen shape (small shapes cost less): SET.shapePrices = {"Carrot": 3, ...}.
+  function unitPrice() { var p = SET.shapePrices && SET.shapePrices[val("shape")]; return p != null ? p : SET.mixEach; }
   function custOn() { return SET.custom ? (SET.custom.field ? (val(SET.custom.field) === SET.custom.value ? 1 : 0) : mixCounts()[SET.custom.index]) : 0; }
   function mixText() { var c = mixCounts(); return c ? SET.mix.map(function (m, i) { return c[i] + " × " + m; }).join(", ") : ""; }
   // Per-biscuit wording boxes (SET.slots = [{ name, n, lines, chars, eg }])
@@ -126,7 +128,7 @@
     var method = val("method"), lines = [], tbc = [];
     var tier = SET.sizes ? (SET.sizes.filter(function (z) { return z[0] === (parseInt(val("size"), 10) || 0); })[0] || SET.sizes[0]) : null;
     var mq = SET.mix ? mixCounts().reduce(function (a, b) { return a + b; }, 0) : 0;
-    var q = SET.each ? Math.max(0, parseInt(val("qty"), 10) || 0) : SET.mix ? mq : tier ? tier[0] : (SET.count || 0), total = SET.each ? q * SET.each : SET.mix ? (mq >= SET.min ? (SET.base ? SET.base[1] + (mq - SET.base[0]) * SET.extra : mq * SET.mixEach) : 0) : tier ? tier[1] : SET.price;
+    var q = SET.each ? Math.max(0, parseInt(val("qty"), 10) || 0) : SET.mix ? mq : tier ? tier[0] : (SET.count || 0), total = SET.each ? q * SET.each : SET.mix ? (mq >= SET.min ? (SET.base ? SET.base[1] + (mq - SET.base[0]) * SET.extra : Math.round(mq * unitPrice() * 100) / 100) : 0) : tier ? tier[1] : SET.price;
     if (SET.mix) {
       var mPost = q >= SET.min && q <= 50, mpr = form.querySelector('input[name="method"][value="post"]');
       if (mpr) { mpr.disabled = !mPost && q >= SET.min; mpr.closest("label").classList.toggle("off", mpr.disabled); if (mpr.disabled && mpr.checked) { form.querySelector('input[name="method"][value="collection"]').checked = true; method = "collection"; } }
@@ -151,7 +153,7 @@
     $("dateHint").textContent = "The earliest date you can choose is " + nice(min) + ", as this set needs at least " + Math.round(LEAD_DAYS / 7) + " weeks’ notice.";
     $("dateLabel").textContent = method === "delivery" ? "Delivery date" : method === "post" ? "Date you need them by" : "Collection date";
     if (SET.each) lines.push([q + " " + SET.unit + (q === 1 ? "" : "s") + " (" + money(SET.each) + " each)", money(total)]);
-    else if (SET.mix) lines.push([SET.name + ", " + q + (SET.mixUnit ? " " + SET.mixUnit + (q === 1 ? "" : "s") : " biscuits") + (SET.mixEach ? " (" + money(SET.mixEach) + " each)" : ""), q >= SET.min ? money(total) : "Add " + (SET.min - q) + " more"]);
+    else if (SET.mix) lines.push([SET.name + ", " + q + (SET.mixUnit ? " " + SET.mixUnit + (q === 1 ? "" : "s") : " biscuits") + (SET.mixEach ? " (" + money(unitPrice()) + " each)" : ""), q >= SET.min ? money(total) : "Add " + (SET.min - q) + " more"]);
     else if (tier) lines.push([SET.name + ", " + q + " biscuits" + (val("design") === "My own artwork" ? ", your own artwork" : ""), money(total)]);
     else lines.push([SET.name + (val("childName") ? " for " + val("childName") : "") + (val("age") ? ", number " + val("age") : ""), money(SET.price)]);
     var cust = custOn();
