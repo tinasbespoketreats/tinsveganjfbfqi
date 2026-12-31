@@ -626,3 +626,14 @@ a.ck-logo-wrap:hover .ck-logo{transform:rotate(-4deg) scale(1.02)}
   .notice .n-link{min-height:32px;gap:6px}
   .notice .n-stars{letter-spacing:0;font-size:12px}
 }
+
+/* Valentine's quote band: same style as "Life's too short", slimmer, blush and lilac with a touch of rose */
+.qb-val{background:linear-gradient(180deg,#F7E6EC,#F1E4F2);color:#33264A;padding:clamp(30px,4.5vw,52px) 0;margin-block:clamp(18px,3vw,30px);border-block:1px solid #EBD3DD}
+.qb-val .qb-in{gap:clamp(12px,1.8vw,18px);text-align:center;justify-items:center}
+.qb-val .qb-eyebrow{color:#C46A86}
+.qb-val .qb-eyebrow::after{margin-inline:auto;width:40px;margin-top:11px}
+.qb-val .qb-quote{font-size:clamp(30px,5vw,58px);max-width:20ch}
+.qb-val .qb-quote em{color:#AE98C2}
+.qb-val .qb-quote .emo{font-style:normal;font-size:.72em;vertical-align:.08em}
+.qb-hearts{width:64px;height:20px;color:#AE98C2}
+@media (max-width:700px){.qb-val .qb-quote{font-size:clamp(27px,8.4vw,40px)}}
