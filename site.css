@@ -490,3 +490,4 @@ a.ck-logo-wrap:hover .ck-logo{transform:rotate(-4deg) scale(1.02)}
 .val-info{background:#FFF1F4;border:2px solid #E9A9BC;border-radius:20px;padding:clamp(18px,3vw,26px);margin:0 0 26px;color:var(--ink)}
 .val-info h3{font:400 clamp(22px,2.8vw,28px)/1.2 var(--display);color:#B3264B;margin:0 0 10px}
 .val-info ul{margin:0;padding-left:20px;display:grid;gap:8px;font-size:clamp(16px,1.8vw,17px)}
+.emo{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Twemoji Mozilla",sans-serif;font-style:normal;font-weight:400}
