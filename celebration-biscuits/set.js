@@ -215,7 +215,7 @@
     form._deliv = null; form._far = false;
     var dq = $("delivQuote"), morning = form.querySelector('input[name="slot"][value="10am to 1.30pm"]'), eve = form.querySelector('input[name="slot"][value="7pm to 9.30pm"]'), late = form.querySelector('input[name="slot"][value="' + ZONE_SLOT + '"]');
     if (method === "collection") lines.push(["Collection, Edmonton N9" + (val("collectTime") ? ", " + val("collectTime") : ""), "Free"]);
-    else if (method === "post") { var pc = postage(q) || 0; lines.push(["Royal Mail Tracked 24 postage & packaging", money(pc)]); total += pc; }
+    else if (method === "post") { var pc = SET.postFee != null ? SET.postFee : (postage(q) || 0); lines.push(["Royal Mail Tracked 24 postage & packaging", money(pc)]); total += pc; }
     else {
       var d = delivInfo();
       var zone = !!(d && d.zone);
