@@ -536,3 +536,16 @@ a.ck-logo-wrap:hover .ck-logo{transform:rotate(-4deg) scale(1.02)}
 .hh-card.c2 span{left:auto;right:12px}
 @media (max-width:900px){.hh-stack{width:90%}}
 @media (max-width:420px){.hh-card.c1 span,.hh-card.c2 span{top:8px}.hh-card.c2 span{right:8px}}
+
+/* Home hero slider (phones) */
+.hh-slider{display:none;min-width:0}
+.hh-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;border-radius:26px;box-shadow:0 26px 50px -28px rgba(51,38,74,.55);border:6px solid #fff;background:#fff}
+.hh-track::-webkit-scrollbar{display:none}
+.hh-slide{position:relative;flex:0 0 100%;scroll-snap-align:start;aspect-ratio:4/5;display:block}
+.hh-slide img{width:100%;height:100%;object-fit:cover;display:block}
+.hh-slide span{position:absolute;left:12px;bottom:12px;background:rgba(255,255,255,.94);color:var(--purple);font-weight:800;font-size:15px;padding:8px 14px;border-radius:999px}
+.hh-slide span b{color:#B07CC6}
+.hh-dots{display:flex;justify-content:center;gap:8px;margin-top:12px}
+.hh-dots button{width:9px;height:9px;border-radius:50%;border:0;padding:0;background:var(--lilac-line);cursor:pointer}
+.hh-dots button[aria-current]{background:var(--purple);width:22px;border-radius:5px}
+@media (max-width:900px){.hh-stack{display:none}.hh-slider{display:block;order:-1;width:100%;max-width:480px;justify-self:center}}
