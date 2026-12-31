@@ -730,3 +730,16 @@ a.ck-logo-wrap:hover .ck-logo{transform:rotate(-4deg) scale(1.02)}
   .howto-steps{text-align:left}
   .howto-copy .actions{justify-content:center}
 }
+
+/* Decorating boxes page: hero video and photo gallery */
+.hp-hero video{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:220px 220px var(--radius) var(--radius);box-shadow:var(--shadow);background:#EDE3F3}
+.dk-gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:22px 0 28px}
+.dk-gallery figure{margin:0}
+.dk-gallery img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:20px}
+.dk-gallery figcaption{margin-top:8px;font-weight:700;font-size:14.5px;color:var(--purple);text-align:center}
+@media (max-width:700px){
+  .dk-gallery{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;margin-inline:calc(-1 * var(--gl,20px));padding-inline:var(--gl,20px);scrollbar-width:none}
+  .dk-gallery::-webkit-scrollbar{display:none}
+  .dk-gallery figure{flex:0 0 72%;scroll-snap-align:center}
+  .hp-hero{width:100%}
+}
