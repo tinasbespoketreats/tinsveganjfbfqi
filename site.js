@@ -33,6 +33,12 @@
     btn.querySelector('.label').textContent = open ? 'Close' : 'Menu';
   }
   btn.addEventListener('click', function () { setOpen(!head.classList.contains('open')); });
+  // Big screens: hovering a category shows its products; clicking the name opens the category page
+  if (matchMedia('(hover: hover) and (min-width: 1321px)').matches) drops.forEach(function (d) {
+    var li = d.parentNode, t;
+    li.addEventListener('mouseenter', function () { clearTimeout(t); drops.forEach(function (o) { o.open = o === d; }); });
+    li.addEventListener('mouseleave', function () { t = setTimeout(function () { d.open = false; }, 220); });
+  });
   drops.forEach(function (d) {
     d.addEventListener('toggle', function () {
       if (d.open) drops.forEach(function (o) { if (o !== d) o.open = false; });

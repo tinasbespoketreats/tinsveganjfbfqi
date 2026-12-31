@@ -677,3 +677,12 @@ a.ck-logo-wrap:hover .ck-logo{transform:rotate(-4deg) scale(1.02)}
 .qb-val .qb-quote em{color:#D9C2EA}
 @media (max-width:700px){.qb-val{margin-block:28px 0;padding:34px 0}}
 @media (max-width:700px){.hh-pill{color:var(--purple);border-color:var(--lilac-line)}.hh-pill span{color:#C46A86}}
+
+/* Menu: the category name opens its own page; the arrow opens the list of products */
+.main-nav summary:has(.dd-link)::after{display:none}
+.main-nav summary .dd-link{color:inherit;text-decoration:none;flex:1;min-width:0}
+.main-nav summary .dd-link:hover{text-decoration:underline;text-underline-offset:4px}
+.dd-arrow{display:inline-flex;align-items:center;justify-content:center;width:20px;height:28px;margin:-6px 0;flex:none;border-radius:50%}
+.dd-arrow::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px);transition:transform .2s}
+.main-nav details[open] .dd-arrow::before{transform:rotate(-135deg) translate(-2px,-1px)}
+@media (max-width:1320px){.dd-arrow{width:44px;height:44px;margin:-12px 0;background:var(--lilac-soft)}.main-nav details[open] .dd-arrow{background:#fff}}
