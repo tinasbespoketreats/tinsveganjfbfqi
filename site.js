@@ -1,3 +1,8 @@
+// Seasonal promos: anything with data-until="YYYY-MM-DD" hides itself after that date (e.g. Valentine's).
+(function () {
+  var d = new Date(), t = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  document.querySelectorAll("[data-until]").forEach(function (el) { if (t > el.getAttribute("data-until")) el.hidden = true; });
+})();
 // Tina's Bespoke Treats: menu behaviour (mobile menu button and dropdowns).
 (function () {
   var head = document.querySelector('.site-head');
