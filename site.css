@@ -565,3 +565,21 @@ a.ck-logo-wrap:hover .ck-logo{transform:rotate(-4deg) scale(1.02)}
   .cat-copy>.actions{justify-content:center}
 }
 @media (max-width:640px){.hh-copy .actions{width:100%}.hh-copy .actions .btn{flex:1 1 100%}}
+
+/* Quote bands (Instagram-style brand quotes) */
+.quote-band{padding:clamp(56px,9vw,110px) 0}
+.qb-in{max-width:980px;display:grid;gap:clamp(22px,3vw,34px)}
+.qb-eyebrow{margin:0;font:800 13px/1 var(--body);letter-spacing:.32em;text-transform:uppercase}
+.qb-eyebrow::after{content:"";display:block;width:52px;height:2px;margin-top:14px;background:currentColor;opacity:.7}
+.qb-quote{margin:0;font:400 clamp(40px,7.4vw,92px)/1.02 var(--display);letter-spacing:-.01em;text-wrap:balance}
+.qb-quote em{font-style:italic}
+.qb-foot{display:flex;align-items:center;gap:18px;flex-wrap:wrap;font:800 12px/1 var(--body);letter-spacing:.3em;text-transform:uppercase}
+.qb-foot span{margin-right:auto}
+.qb-bow{width:62px;height:40px;flex:none}
+.qb-lilac{background:#AE98C2;color:#33264A}
+.qb-lilac .qb-eyebrow{color:#fff}.qb-lilac .qb-quote em{color:#fff}.qb-lilac .qb-foot span{color:#fff}
+.qb-lilac .btn.solid{background:#33264A;border-color:#33264A;color:#fff}
+.qb-cream{background:#FCF5EF;color:#33264A;border-block:1px solid var(--lilac-line)}
+.qb-cream .qb-eyebrow,.qb-cream .qb-foot span{color:#AE98C2}.qb-cream .qb-quote em{color:#AE98C2}
+@media (max-width:640px){.qb-in{text-align:center;justify-items:center}.qb-eyebrow::after{margin-inline:auto}.qb-foot{justify-content:center;flex-direction:column;gap:14px}.qb-foot span{margin:0}.qb-quote{font-size:clamp(38px,11vw,56px)}}
+.qb-foot .btn{letter-spacing:normal;text-transform:none;font-size:16px}
