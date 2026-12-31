@@ -72,8 +72,9 @@
         <p class="hint">Other shapes are £8.50 for a new cutter. If I already have that cutter, I won’t charge it and I’ll take it off your order.</p>
       </div>
       <label class="pb-field"><span>Would you like more than one shape? Tell me how many of each (optional)</span><textarea name="shapeMix" id="shapeMix" rows="2" placeholder="e.g. 20 packs: 10 hearts and 10 bows"></textarea></label>
-      <label class="pb-field"><span>Icing colours</span><input type="text" name="colours" id="colours" maxlength="120" value="Pink and lilac" placeholder="e.g. pink and lilac, or blue and yellow"></label>
-      <p class="hint">Each pack has one icing colour. Tell me which colours you’d like and how to split them, for example “half pink, half lilac”.</p>
+      <div class="pb-field" style="margin-top:6px"><span>Icing colours (up to 3)</span></div>
+      <div class="pb-two"><label class="pb-field"><span>Colour 1</span><input type="text" name="colour1" id="colour1" maxlength="30" value="Pink" placeholder="e.g. pink"></label><label class="pb-field"><span>Colour 2 (optional)</span><input type="text" name="colour2" id="colour2" maxlength="30" value="Lilac" placeholder="e.g. lilac"></label><label class="pb-field"><span>Colour 3 (optional)</span><input type="text" name="colour3" id="colour3" maxlength="30" placeholder="e.g. white"></label></div>
+      <p class="hint">Each pack has one icing colour, and you can choose up to 3 colours for your order. I’ll split them evenly, or tell me how you’d like them split in the shapes box above.</p>
       <label class="pb-field"><span>Bow colour</span><input type="text" name="bowColour" id="bowColour" maxlength="60" value="Pink" placeholder="e.g. pink, white, blue"></label>
       <p class="pb-warn">Sprinkles are bought in and may contain allergens. Please read the allergen information below before ordering.</p>
     </fieldset>
@@ -171,7 +172,7 @@
   <div><h4>Get in touch</h4><ul><li><a href="/about/">About Tina</a></li><li><a href="/contact/">Contact</a></li><li><a href="https://www.instagram.com/tinasbespoketreats/" rel="noopener">Instagram @tinasbespoketreats</a></li><li><a href="tel:+447960310180">07960 310180</a></li><li><a href="mailto:orders@tinasbespoketreats.com">orders@tinasbespoketreats.com</a></li></ul></div>
 </div><div class="wrap foot-base"><span>© 2026 Tina’s Bespoke Treats · Handmade in <a href="https://maps.google.com/?cid=8067099576852382773" target="_blank" rel="noopener">Edmonton, London N9</a></span><span>Bespoke biscuits · Logo biscuits · Photo biscuits · Biscuit decorating kits</span></div></footer>
 <script src="/site.js?v=1" defer></script>
-<script>window.SET={id:"decorating-favours",name:"Biscuit decorating favour packs",mix:["favour packs"],mixEach:3.2,mixUnit:"pack",min:10,custom:{field:"shape",value:"Other shape",fee:8.5},fields:[["shape","Biscuit shape"],["customShape","Other shape"],["shapeMix","How many of each shape"],["colours","Icing colours"],["bowColour","Bow colour"]],required:[["colours","your icing colours"],["bowColour","your bow colour"]],noName:true,wrapLine:"Individually wrapped with a satin bow",leadDays:14,maxDriveMins:60,contents:"Decorate-your-own biscuit packs: 1 biscuit, 1 royal icing colour and 1 packet of sprinkles each, individually wrapped with a satin bow"};</script>
+<script>window.SET={id:"decorating-favours",name:"Biscuit decorating favour packs",mix:["favour packs"],mixEach:3.2,mixUnit:"pack",min:10,custom:{field:"shape",value:"Other shape",fee:8.5},fields:[["shape","Biscuit shape"],["customShape","Other shape"],["shapeMix","How many of each shape"],["colour1","Icing colour 1"],["colour2","Icing colour 2"],["colour3","Icing colour 3"],["bowColour","Bow colour"]],required:[["colour1","your icing colour"],["bowColour","your bow colour"]],noName:true,wrapLine:"Individually wrapped with a satin bow",leadDays:14,maxDriveMins:60,contents:"Decorate-your-own biscuit packs: 1 biscuit, 1 royal icing colour and 1 packet of sprinkles each, individually wrapped with a satin bow"};</script>
 <script src="/celebration-biscuits/set.js?v=4" defer></script>
 </body>
 </html>
