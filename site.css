@@ -471,3 +471,14 @@ a.ck-logo-wrap:hover .ck-logo{transform:rotate(-4deg) scale(1.02)}
 
 .cat-duo{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
 .cat-duo img,.cat-duo video{display:block;width:100%;aspect-ratio:9/16 !important;object-fit:cover;border-radius:var(--radius);box-shadow:var(--shadow)}
+
+.val-personal{position:relative;z-index:1;margin-top:clamp(36px,5vw,56px);display:grid;grid-template-columns:200px minmax(0,1fr);gap:clamp(20px,4vw,40px);align-items:center;background:#fff;border:1px solid #F2D3DD;border-radius:24px;padding:clamp(18px,3vw,28px);box-shadow:0 18px 40px -30px rgba(122,32,58,.5);max-width:980px}
+.val-p-img img{display:block;width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:18px}
+.val-p-copy{min-width:0}
+.val-p-copy .eyebrow{color:#B3264B;font-size:clamp(24px,3vw,30px)}
+.val-p-copy h3{font:400 clamp(26px,3.4vw,36px)/1.15 var(--display);color:var(--purple);margin:4px 0 10px}
+.val-p-copy h3 em{color:#B3264B;font-style:normal}
+.val-p-copy p{margin:0 0 14px;color:var(--muted)}
+.val-p-copy .actions{align-items:center}
+.val-p-price{font-weight:800;color:#B3264B}
+@media (max-width:640px){.val-personal{grid-template-columns:1fr;text-align:center}.val-p-img{max-width:240px;margin:0 auto}.val-p-copy .actions{justify-content:center}}
