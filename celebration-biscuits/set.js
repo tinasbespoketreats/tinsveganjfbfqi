@@ -324,6 +324,7 @@
     var raw = { product: "set", set: SET.id, mix: mixText(), group: groupBox(), fields: (SET.fields || []).reduce(function (o, f) { o[f[0]] = val(f[0]); return o; }, {}), finish: val("finish"), size: SET.sizes ? form._qty : null, design: val("design"), artNote: val("artNote"), wording: slotText(), pearls: val("pearls"), qty: form._qty, message: val("message"), bow: val("bow") === "custom" ? val("bowCustom") : val("bow"), bowStyle: val("bowStyle"), names: val("names"), textColour: val("textColour"), postAddress: val("postAddress"), childName: val("childName"), age: val("age"), method: method, collectTime: val("collectTime"), slot: val("slot"), postcode: val("postcode"), address: val("address"), date: val("date"), priceTotal: form._total, notes: val("notes") };
     var record = { id: id, source: "website", status: "new", name: val("name"), email: val("email"), phone: val("phone"),
       product: "Custom biscuits", event: SET.name, date_needed: val("date") || null, budget: money(form._total), answers: groups, files: uploaded, raw: raw };
+    raw.buyNow = !!CFG.checkout; // paid straight away: no enquiry thank-you email
     var ok = await save(record, "Order 🍪 - " + record.name + " (" + SET.name + ")", groups);
     if (!ok) { alertMsg($("setErr"), "Sorry, your order couldn't be sent just now. Please try again in a moment, or message me on Instagram @tinasbespoketreats."); btn.disabled = false; update(); return; }
     if (ok === "saved" && CFG.checkout) {

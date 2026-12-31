@@ -313,6 +313,7 @@
     var record = { id: id, source: "website", status: "new", name: val("name"), email: val("email"), phone: val("phone"),
       product: "Custom biscuits", event: val("occasion"), date_needed: val("date") || null,
       budget: total, answers: groups, files: uploaded, raw: raw };
+    raw.buyNow = !!(CFG.checkout && !form._tbc.length); // paid straight away: no enquiry thank-you email
     var saved = false, emailed = false;
     try { var r1 = await fetch(CFG.supabase + "/rest/v1/enquiries", { method: "POST", headers: { apikey: CFG.key, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify(record) }); saved = r1.ok; } catch (e) {}
     if (!saved) try {
