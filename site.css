@@ -583,3 +583,5 @@ a.ck-logo-wrap:hover .ck-logo{transform:rotate(-4deg) scale(1.02)}
 .qb-cream .qb-eyebrow,.qb-cream .qb-foot span{color:#AE98C2}.qb-cream .qb-quote em{color:#AE98C2}
 @media (max-width:640px){.qb-in{text-align:center;justify-items:center}.qb-eyebrow::after{margin-inline:auto}.qb-foot{justify-content:center;flex-direction:column;gap:14px}.qb-foot span{margin:0}.qb-quote{font-size:clamp(38px,11vw,56px)}}
 .qb-foot .btn{letter-spacing:normal;text-transform:none;font-size:16px}
+
+@media (max-width:900px){.hh-photo{display:none}}
