@@ -1,12 +1,12 @@
-// Allergies notice on every page, and beside every Buy now button.
+// Allergies notice at the start of every order form and beside every Buy now button.
 (function () {
   var msg = '<b>Allergies or dietary requirements?</b> Please <a href="/contact/">speak with me before you order</a>, or <a href="/quote/">request a custom order</a> instead.';
-  var head = document.querySelector(".site-head");
-  if (head && !document.querySelector(".allergy-strip")) {
-    var strip = document.createElement("div"); strip.className = "allergy-strip"; strip.setAttribute("role", "note");
-    strip.innerHTML = '<div class="wrap"><span class="al-ico" aria-hidden="true">!</span><p>' + msg + '</p></div>';
-    head.insertAdjacentElement("afterend", strip);
-  }
+  // At the start of every order form.
+  document.querySelectorAll(".pb-builder").forEach(function (b) {
+    if (b.previousElementSibling && b.previousElementSibling.classList.contains("allergy-note")) return;
+    var n = document.createElement("p"); n.className = "allergy-note allergy-top"; n.innerHTML = msg;
+    b.insertAdjacentElement("beforebegin", n);
+  });
   document.querySelectorAll(".pb-summary").forEach(function (box) {
     if (box.querySelector(".allergy-note")) return;
     var n = document.createElement("p"); n.className = "allergy-note"; n.innerHTML = msg;
