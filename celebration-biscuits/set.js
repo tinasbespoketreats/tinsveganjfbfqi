@@ -204,6 +204,12 @@
       if ($("bowCustomWrap")) $("bowCustomWrap").hidden = !custom;
       var bf = q >= (SET.min || 1) ? bowFee(q) : 0;
       lines.push(["Individually wrapped, " + (custom ? (val("bowCustom") || "custom colour") : (val("bow") || "satin")).toLowerCase() + " " + (val("bowStyle") || "bow on top").toLowerCase(), money(bf)]); total += bf;
+    } else if (SET.wrapOption) {
+      // Optional wrapping at a flat price (SET.wrapOption = { fee, label, none }).
+      var wOn = val("wrapBow") === "yes";
+      if ($("wrapBowColourWrap")) $("wrapBowColourWrap").hidden = !wOn;
+      if (wOn) { lines.push([SET.wrapOption.label + (val("wrapBowColour") ? ", " + val("wrapBowColour").toLowerCase() + " bows" : ""), money(SET.wrapOption.fee)]); total += SET.wrapOption.fee; }
+      else lines.push([SET.wrapOption.none, "Included"]);
     } else lines.push([SET.wrapLine || "Individually wrapped in cellophane", "Included"]);
     if (form.elements.pearls) lines.push([val("pearls") === "No pearls" ? "No pearls" : "White pearl details", "Included"]);
     form._deliv = null; form._far = false;
@@ -261,6 +267,7 @@
       var blank = 0; SET.slots.forEach(function (g, gi) { for (var k = 0; k < g.n; k++) { var el = form.elements["slot_" + gi + "_" + k]; if (!el || !el.value.trim()) blank++; } });
       if (blank) need.push(["slots", "the wording for every biscuit (" + blank + " still blank)"]);
     } else if (!SET.noName && !val("childName")) need.push(["childName", "the name for the name biscuits"]);
+    if (!SET.each && !SET.group && !SET.mix) (SET.required || []).forEach(function (r) { if (!val(r[0])) need.push(r); });
     if (method === "post" && !val("postAddress")) need.push(["postAddress", "your postal address"]);
     if (method === "collection" && !val("collectTime")) need.push(["collectTime", "your collection time"]);
     if (!val("date")) need.push(SET.collectDays && method === "collection" ? ["cdayWrap", "your collection day"] : ["date", "your date"]);
@@ -322,7 +329,7 @@
     if (ok === "saved" && CFG.checkout) {
       btn.textContent = "Opening secure checkout…";
       try {
-        var r3 = await fetch(CFG.checkout, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ product: "set", set: SET.id, id: id, qty: form._qty, mix: mixCounts(), group: groupBox(), custom: custOn(), customCount: val("customCount"), shape: val("shape"), size: SET.sizes ? form._qty : null, design: val("design"), bow: !!SET.bows, childName: val("childName"), age: val("age"), method: method, postcode: val("postcode"), slot: val("slot"), date: val("date"), name: val("name"), email: val("email") }) });
+        var r3 = await fetch(CFG.checkout, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ product: "set", set: SET.id, id: id, fields: { wrapBow: val("wrapBow") }, qty: form._qty, mix: mixCounts(), group: groupBox(), custom: custOn(), customCount: val("customCount"), shape: val("shape"), size: SET.sizes ? form._qty : null, design: val("design"), bow: !!SET.bows, childName: val("childName"), age: val("age"), method: method, postcode: val("postcode"), slot: val("slot"), date: val("date"), name: val("name"), email: val("email") }) });
         var c = await r3.json();
         if (c.url) {
           if (window.gtag) gtag("event", "begin_checkout", { item_category: "Celebration sets", value: form._total, currency: "GBP" });
@@ -344,7 +351,7 @@
     var need = [];
     if (!SET.altFields && !g("change")) need.push("what you'd like different");
     (SET.altRequired || []).forEach(function (r) { if (!g(r[0])) need.push(r[1]); });
-    if (SET.altFields && g("altDate") && (BLOCKED_DAYS[g("altDate")] || (SET.maxDate && g("altDate") > SET.maxDate))) need.push("another date (12 February is closed, and the last date is " + nice(SET.maxDate) + ")");
+    if (SET.altFields && g("altDate") && (BLOCKED_DAYS[g("altDate")] || (SET.maxDate && g("altDate") > SET.maxDate))) need.push(SET.maxDate && g("altDate") > SET.maxDate ? "a date on or before " + nice(SET.maxDate) : "another date (I'm closed on " + (BLOCKED_DAYS[g("altDate")] || "that day") + ")");
     if (!g("altName")) need.push("your name");
     if (!/^\S+@\S+\.\S+$/.test(g("altEmail"))) need.push("a valid email");
     if (need.length) { alertMsg($("altErr"), "Please add " + need.join(", ") + "."); return; }
