@@ -236,6 +236,8 @@
   // Back from Stripe
   var qs = location.search;
   if (/[?&]paid=1/.test(qs)) {
+    var sid = (qs.match(/[?&]s=(cs_[A-Za-z0-9_]+)/) || [])[1]; // ask for the thank-you emails straight away
+    if (sid && CFG.checkout) fetch(CFG.checkout, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ paidCheck: sid }) }).catch(function () {});
     try { localStorage.removeItem(DRAFT); localStorage.removeItem(DRAFT + "-pending"); } catch (e) {}
     document.querySelector(".pb-builder").hidden = true; $("pbBar").hidden = true;
     $("pbDoneTitle").textContent = "Thank you, your order is confirmed! 💜";

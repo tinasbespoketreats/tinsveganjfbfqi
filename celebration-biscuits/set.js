@@ -374,6 +374,8 @@
   update();
   var qs = location.search;
   if (/[?&]paid=1/.test(qs)) {
+    var sid = (qs.match(/[?&]s=(cs_[A-Za-z0-9_]+)/) || [])[1]; // ask for the thank-you emails straight away
+    if (sid && CFG.checkout) fetch(CFG.checkout, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ paidCheck: sid }) }).catch(function () {});
     form.hidden = true; $("setSummary").hidden = true; $("pbBar").hidden = true;
     $("setDoneTitle").textContent = "Thank you, your order is confirmed! 💜";
     $("setDoneText").textContent = "Your payment went through and your receipt is on its way by email. I'll be in touch about collection or delivery.";
