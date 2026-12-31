@@ -223,6 +223,7 @@
 
   function check() {
     var need = [], method = val("method");
+    if (SET.custom && SET.custom.upload && custOn() && !artFiles.length) need.push(["artFiles", "your shape, logo or artwork (please upload it)"]);
     if (SET.each) {
       if (form._qty < SET.min) need.push(["qty", "at least " + SET.min + " biscuits"]);
       if (SET.message) { if (!val("message")) need.push(["message", SET.messageNeed || "the names and date for your stamp"]); }
@@ -288,7 +289,7 @@
       { title: "Customer", rows: [["Name", val("name")], ["Email", val("email")], ["Phone", val("phone")], ["Allergies or notes", val("notes") || "None"]] }
     ];
     var uploaded = [];
-    if (val("design") === "My own artwork") for (var fi = 0; fi < artFiles.length; fi++) {
+    if (val("design") === "My own artwork" || (SET.custom && SET.custom.upload && custOn())) for (var fi = 0; fi < artFiles.length; fi++) {
       btn.textContent = "Uploading artwork " + (fi + 1) + " of " + artFiles.length + "…";
       try { var fpath = id + "/" + (fi + 1) + "-" + artFiles[fi].name.replace(/[^\w.\-]+/g, "_").slice(-60);
         var ru = await fetch(CFG.supabase + "/storage/v1/object/enquiry-uploads/" + fpath, { method: "POST", headers: { apikey: CFG.key, "Content-Type": artFiles[fi].type || "application/octet-stream", "x-upsert": "false" }, body: artFiles[fi] });
