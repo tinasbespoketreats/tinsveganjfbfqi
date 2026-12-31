@@ -26,6 +26,7 @@
   var btn = head.querySelector('.menu-toggle');
   var drops = head.querySelectorAll('.main-nav details');
   function setOpen(open) {
+    var nav = head.querySelector('.main-nav'); if (nav && open) nav.style.top = Math.max(0, Math.round(head.getBoundingClientRect().bottom)) + 'px'; // menu opens right under the header
     head.classList.toggle('open', open);
     document.body.classList.toggle('menu-open', open);
     btn.setAttribute('aria-expanded', open ? 'true' : 'false');
