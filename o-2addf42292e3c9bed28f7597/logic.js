@@ -16,18 +16,15 @@ const sendsOut = o => o.fulfilment === 'delivery' || o.fulfilment === 'post';
 const oldPostDate = o => o.fulfilment !== 'post' && o.postDate ? o.postDate : '';
 // Packaging added to every order automatically: 80p for the box, plus £1.50 more for posted orders.
 // Only for orders added from 7 Dec 2026 (and new ones), since older orders' costs are in the Expenses section.
-// Also added automatically (from 31 Dec 2026): £6.05 Royal Mail postage on every posted order, and the Stripe card fee
-// (1.5% + 20p, Stripe's standard UK card price) on every order paid by card on the website.
+// Also added automatically (from 31 Dec 2026): £6.05 Royal Mail postage on every posted order.
+// (The Stripe card fee is already added to website orders when they're imported from Stripe: see feeLine in app.js.)
 const PACK = {box: '0.80', post: '1.50', postage: '6.05'};
-const STRIPE_FEE = {pct: 1.5, fixed: 20};
 // Only for orders added from 31 Dec 2026, so costs Tina already typed into older orders aren't counted twice.
 const AUTO_FROM = '2026-12-31';
 const autoNew = o => !o.createdAt || o.createdAt.slice(0, 10) >= AUTO_FROM;
-const stripeFee = o => { const inc = P(o.price) + (sendsOut(o) ? P(o.deliveryFee) : 0); return inc > 0 ? ((Math.round(inc * STRIPE_FEE.pct / 100) + STRIPE_FEE.fixed) / 100).toFixed(2) : ''; };
 const packCosts = o => (o.createdAt && !ownCosts(o)) ? [] : [{type: 'Packaging', item: 'Box (added automatically)', amount: PACK.box, auto: true},
   ...(o.fulfilment === 'post' ? [{type: 'Packaging', item: 'Postage packaging (added automatically)', amount: PACK.post, auto: true},
-    ...(autoNew(o) ? [{type: 'Postage', item: 'Royal Mail postage (added automatically)', amount: PACK.postage, auto: true}] : [])] : []),
-  ...(o.stripeId && autoNew(o) && stripeFee(o) ? [{type: 'Card fees (Stripe)', item: 'Stripe card fee, 1.5% + 20p (added automatically)', amount: stripeFee(o), auto: true}] : [])];
+    ...(autoNew(o) ? [{type: 'Postage', item: 'Royal Mail postage (added automatically)', amount: PACK.postage, auto: true}] : [])] : [])];
 const allCosts = o => [...(o.costs || []), ...packCosts(o)];
 function sums(o) {
   const treats = P(o.price), delivery = sendsOut(o) ? P(o.deliveryFee) : 0, income = treats + delivery;
