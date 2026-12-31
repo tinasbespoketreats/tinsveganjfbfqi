@@ -47,3 +47,13 @@
     a.addEventListener('click', function () { drops.forEach(function (d) { d.open = false; }); setOpen(false); });
   });
 })();
+
+// Tracking: phone, email, Instagram and quote clicks are sent to Google Analytics once it's installed.
+document.addEventListener("click", function (e) {
+  var a = e.target.closest && e.target.closest("a[href]"); if (!a || !window.gtag) return;
+  var h = a.getAttribute("href") || "";
+  if (h.indexOf("tel:") === 0) gtag("event", "click_to_call", { link_url: h });
+  else if (h.indexOf("mailto:") === 0) gtag("event", "click_to_email", { link_url: h });
+  else if (/instagram\.com/.test(h)) gtag("event", "click_instagram", { link_url: h });
+  else if (/\/quote\//.test(h)) gtag("event", "click_quote", { link_text: (a.textContent || "").trim().slice(0, 60) });
+});
