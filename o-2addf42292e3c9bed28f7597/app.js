@@ -1130,8 +1130,8 @@ const STRIPE_FEE_NOTE = 'Stripe fee (estimated: 1.5% + 20p, standard UK card)';
 const stripeFee = total => (Math.round(Math.round(total * 100) * 0.015 + 20) / 100).toFixed(2);
 const feeLine = total => ({type: 'Card fees (Stripe)', item: STRIPE_FEE_NOTE, amount: stripeFee(total)});
 const isPostage = n => /postage|royal mail|tracked 24|delivery|shipping/i.test(n || '');
-// Valentine's 2027: every Valentine's website order is posted on Wed 10 Feb (made the day before); collections are on 11 or 13 Feb, as the customer chose.
-const VAL_RULE = {match: 'valentine', make: '2027-02-09', post: '2027-02-10', collect: '', collectTime: ''};
+// Valentine's 2027: every Valentine's website order is posted on Thu 11 Feb (made the day before); collections are on 11 or 13 Feb, as the customer chose.
+const VAL_RULE = {match: 'valentine', make: '2027-02-10', post: '2027-02-11', collect: '', collectTime: ''};
 const ruleFor = name => /valentine/i.test(String(name || '')) ? VAL_RULE : (S.rules || []).find(r => r.match && String(name || '').toLowerCase().includes(r.match.trim().toLowerCase()));
 // The dates an order gets from its product's rule (or from a date the customer typed at checkout).
 function ruleDates(o, rule, picked) {
