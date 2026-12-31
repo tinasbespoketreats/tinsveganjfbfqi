@@ -551,3 +551,17 @@ a.ck-logo-wrap:hover .ck-logo{transform:rotate(-4deg) scale(1.02)}
 @media (max-width:900px){.hh-stack{display:none}.hh-slider{display:block;order:-1;width:100%;max-width:480px;justify-self:center}}
 
 .allergy-top{max-width:760px;margin:0 auto 20px;text-align:center;font-size:15px}
+/* Phones: centred layout */
+@media (max-width:900px){
+  .hh-copy{justify-items:center;text-align:center}
+  .hh-copy .lead{margin-inline:auto}
+  .hh-copy .actions,.hh-chips{justify-content:center}
+  .section-head{text-align:center;margin-inline:auto}
+  .section-head .lead{margin-inline:auto}
+  .val-copy{text-align:center}
+  .val-copy .actions,.val-points{justify-content:center}
+  .val-dates{text-align:left}
+  .cat-copy>.eyebrow,.cat-copy>h2,.cat-copy>.lead{text-align:center}
+  .cat-copy>.actions{justify-content:center}
+}
+@media (max-width:640px){.hh-copy .actions{width:100%}.hh-copy .actions .btn{flex:1 1 100%}}
