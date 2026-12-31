@@ -9,7 +9,7 @@
     bucket: "enquiry-uploads",
     email: "https://formsubmit.co/ajax/tinasbespoketreats@gmail.com",
     // "Buy now": the Photo Biscuit Checkout Google script's web app link. Empty = orders come in as requests.
-    checkout: "",
+    checkout: "https://script.google.com/macros/s/AKfycbxrfAvyR_HpXg0hLD7w6P2QXoOcSvWghEUZvzBtCsM18VzCIF6GBWc7Andn3I0ghSGJ/exec",
     orderBook: "https://tinasbespoketreats.com/o-2addf42292e3c9bed28f7597/#enquiry/",
     maxFiles: 10, maxMB: 15
   };

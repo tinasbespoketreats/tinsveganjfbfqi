@@ -10,7 +10,7 @@
     key: "sb_publishable_N0yjgQiIWdJXuOllHMs8xQ_uhJxB_sU",
     email: "https://formsubmit.co/ajax/tinasbespoketreats@gmail.com",
     // "Buy now": the Checkout Google script's web app link. Empty = orders come in as requests.
-    checkout: "",
+    checkout: "https://script.google.com/macros/s/AKfycbxrfAvyR_HpXg0hLD7w6P2QXoOcSvWghEUZvzBtCsM18VzCIF6GBWc7Andn3I0ghSGJ/exec",
     orderBook: "https://tinasbespoketreats.com/o-2addf42292e3c9bed28f7597/#enquiry/"
   };
   var LEAD_DAYS = SET.leadDays || 14;            // earliest date: 2 weeks from today
