@@ -170,14 +170,20 @@
     if (SET.postDate) {
       var todayIso = iso(new Date()), ppr = form.querySelector('input[name="method"][value="post"]'), canP = SET.postOrderBy ? todayIso <= SET.postOrderBy : SET.postDate >= min;
       if (ppr) { ppr.disabled = !canP; ppr.closest("label").classList.toggle("off", !canP); if (!canP && ppr.checked) { form.querySelector('input[name="method"][value="collection"]').checked = true; method = "collection"; $("collectWrap").hidden = false; if ($("postWrap")) $("postWrap").hidden = true; } }
-      dateEl.closest("label").hidden = method === "post";
+      dateEl.closest("label").hidden = method === "post" || !!SET.collectDays;
       if (SET.orderBy && todayIso > SET.orderBy) { $("setSend").disabled = true; $("setSend").textContent = "Orders closed"; alertMsg($("setErr"), SET.closedNote || "Sorry, orders for this box are now closed."); }
+      // Fixed collection days (SET.collectDays): customers tick one instead of using the calendar.
+      if (SET.collectDays && $("cdayWrap")) {
+        $("cdayWrap").hidden = method !== "collection";
+        form.querySelectorAll('input[name="cday"]').forEach(function (r) { r.disabled = r.value < min; r.closest("label").classList.toggle("off", r.disabled); if (r.disabled) r.checked = false; });
+        if (method === "collection") { var cd = form.querySelector('input[name="cday"]:checked'); dateEl.value = cd ? cd.value : ""; }
+      }
       if (method === "post") dateEl.value = SET.postDate; else if (dateEl.value === SET.postDate && dateEl.dataset.auto) dateEl.value = "";
       dateEl.dataset.auto = method === "post" ? "1" : "";
     }
     if (dateEl.value && dateEl.value < min) dateEl.value = "";
     if (SET.maxDate && dateEl.value > SET.maxDate) dateEl.value = "";
-    $("dateHint").textContent = SET.postDate && method === "post" ? SET.postNote : SET.maxDate ? (SET.collectNote || "") + " The earliest date you can choose is " + nice(min) + "." : "The earliest date you can choose is " + nice(min) + ", as this set needs at least " + Math.round(LEAD_DAYS / 7) + " weeks’ notice.";
+    $("dateHint").textContent = SET.postDate && method === "post" ? SET.postNote : SET.collectDays ? SET.collectNote : SET.maxDate ? (SET.collectNote || "") + " The earliest date you can choose is " + nice(min) + "." : "The earliest date you can choose is " + nice(min) + ", as this set needs at least " + Math.round(LEAD_DAYS / 7) + " weeks’ notice.";
     $("dateLabel").textContent = method === "delivery" ? "Delivery date" : method === "post" ? "Date you need them by" : "Collection date";
     if (gb) {
       lines.push([q + " biscuit" + (q === 1 ? "" : "s") + " (" + gb.people + " people × " + gb.each + ")", money(q * SET.group.biscuit)]);
@@ -257,7 +263,7 @@
     } else if (!SET.noName && !val("childName")) need.push(["childName", "the name for the name biscuits"]);
     if (method === "post" && !val("postAddress")) need.push(["postAddress", "your postal address"]);
     if (method === "collection" && !val("collectTime")) need.push(["collectTime", "your collection time"]);
-    if (!val("date")) need.push(["date", "your date"]);
+    if (!val("date")) need.push(SET.collectDays && method === "collection" ? ["cdayWrap", "your collection day"] : ["date", "your date"]);
     else if (val("date") < $("date").min) need.push(["date", "a date on or after " + nice($("date").min)]);
     else if (SET.maxDate && val("date") > SET.maxDate) need.push(["date", "a date on or before " + nice(SET.maxDate)]);
     else if (BLOCKED_DAYS[val("date")]) need.push(["date", "another date (I'm closed on " + BLOCKED_DAYS[val("date")] + ")"]);
