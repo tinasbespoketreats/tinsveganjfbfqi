@@ -14,13 +14,25 @@ function handover(o) {
 const sendsOut = o => o.fulfilment === 'delivery' || o.fulfilment === 'post';
 // Orders saved before postage became a delivery option could have a separate post date.
 const oldPostDate = o => o.fulfilment !== 'post' && o.postDate ? o.postDate : '';
+// Packaging added to every order automatically: 80p for the box, plus £1.50 more for posted orders.
+// Only for orders added from 7 Dec 2026 (and new ones), since older orders' costs are in the Expenses section.
+// Also added automatically (from 31 Dec 2026): £6.05 Royal Mail postage on every posted order.
+// (The Stripe card fee is already added to website orders when they're imported from Stripe: see feeLine in app.js.)
+const PACK = {box: '0.80', post: '1.50', postage: '6.05'};
+// Only for orders added from 31 Dec 2026, so costs Tina already typed into older orders aren't counted twice.
+const AUTO_FROM = '2026-12-31';
+const autoNew = o => !o.createdAt || o.createdAt.slice(0, 10) >= AUTO_FROM;
+const packCosts = o => (o.createdAt && !ownCosts(o)) ? [] : [{type: 'Packaging', item: 'Box (added automatically)', amount: PACK.box, auto: true},
+  ...(o.fulfilment === 'post' ? [{type: 'Packaging', item: 'Postage packaging (added automatically)', amount: PACK.post, auto: true},
+    ...(autoNew(o) ? [{type: 'Postage', item: 'Royal Mail postage (added automatically)', amount: PACK.postage, auto: true}] : [])] : [])];
+const allCosts = o => [...(o.costs || []), ...packCosts(o)];
 function sums(o) {
   const treats = P(o.price), delivery = sendsOut(o) ? P(o.deliveryFee) : 0, income = treats + delivery;
-  const costs = (o.costs || []).reduce((t, c) => t + P(c.amount), 0), deposit = P(o.deposit);
+  const costs = allCosts(o).reduce((t, c) => t + P(c.amount), 0), deposit = P(o.deposit);
   const outstanding = o.balancePaid ? 0 : Math.max(0, income - deposit);
   return {treats, delivery, income, costs, deposit, outstanding, profit: income - costs};
 }
-const dueDate = o => o.eventDate;
+const dueDate = o => handover(o).date || o.eventDate;
 function jobs(o) {
   const out = [], s = sums(o), h = handover(o);
   if (o.status === 'Cancelled') return out;
@@ -29,17 +41,25 @@ function jobs(o) {
     if (o.makeDate && !o.made) out.push({date: o.makeDate, kind: 'make', label: 'Make', o});
     if (oldPostDate(o) && !o.handedOver) out.push({date: o.postDate, kind: 'post', label: 'Post', o});
     if (h.date && !o.handedOver) out.push({date: h.date, time: h.time, kind: h.label === 'Post' ? 'post' : 'hand', label: h.label, o});
-    if (o.eventDate && o.eventDate !== h.date) out.push({date: o.eventDate, kind: 'event', label: 'Event', o});
   }
   if (s.outstanding > 0 && dueDate(o)) out.push({date: dueDate(o), kind: 'pay', label: gbp(s.outstanding) + ' due', o});
   return out;
 }
+// Before 7 Dec 2026 Tina typed order costs into the order AND the Expenses section, so those orders' costs are already counted there.
+// From then on, order-specific costs go only in the order, so they count from the order itself.
+const COSTS_FROM = '2026-12-07';
+const ownCosts = o => !!o.stripeId || (o.createdAt || '').slice(0, 10) >= COSTS_FROM;
 function month(ym, orders, expenses) {
-  const r = {orderIncome: 0, delivery: 0, orderCosts: 0, other: 0, otherIncome: 0, otherCosts: 0, received: 0, orders: 0, sources: {}};
+  const r = {orderIncome: 0, delivery: 0, orderCosts: 0, other: 0, otherIncome: 0, otherCosts: 0, received: 0, orders: 0, webOrders: 0, sources: {}};
   SOURCES.forEach(s => r.sources[s] = {income: 0, expenses: 0});
   for (const o of orders) {
     const s = sums(o);
-    if (o.status !== 'Cancelled' && (o.eventDate || '').startsWith(ym)) { r.orderIncome += s.income; r.delivery += s.delivery; r.orderCosts += s.costs; r.orders++; }
+    // Website (Stripe) orders count as Website income, in the month they go out.
+    const web = o.stripeId || o.source === 'Website (Stripe)';
+    if (o.status !== 'Cancelled' && (o.eventDate || '').startsWith(ym)) {
+      if (web) { const w = r.sources['Website income']; w.income += s.income; r.otherIncome += s.income; r.webOrders++; if (ownCosts(o)) { w.expenses += s.costs; r.otherCosts += s.costs; } }
+      else { r.orderIncome += s.income; r.delivery += s.delivery; if (ownCosts(o)) r.orderCosts += s.costs; r.orders++; }
+    }
     if ((o.depositDate || (o.createdAt || '').slice(0, 10)).startsWith(ym)) r.received += Math.min(s.deposit, o.status === 'Cancelled' ? s.deposit : s.income);
     if (o.balancePaid && (o.balancePaidDate || '').startsWith(ym)) r.received += Math.max(0, s.income - s.deposit);
   }
@@ -52,6 +72,17 @@ function month(ym, orders, expenses) {
   }
   r.income = r.orderIncome + r.otherIncome; r.expenses = r.orderCosts + r.otherCosts + r.other; r.profit = r.income - r.expenses;
   return r;
+}
+// Money already taken for orders that haven't happened yet: it belongs to the month the biscuits go out, not the month it was paid.
+function paidAhead(orders, todayIso) {
+  let total = 0, n = 0; const list = [];
+  for (const o of orders) {
+    if (o.status === 'Cancelled' || !o.eventDate || o.eventDate <= todayIso) continue;
+    const s = sums(o), got = Math.min(s.income, s.deposit + (o.balancePaid ? Math.max(0, s.income - s.deposit) : 0));
+    if (got > 0) { total += got; n++; list.push({o, got}); }
+  }
+  list.sort((a, b) => a.o.eventDate.localeCompare(b.o.eventDate));
+  return {total, n, list};
 }
 /* ---------- Universal Credit assessment period: money actually in and out between two dates ---------- */
 // Period runs from the start day of one month to the day before it next month (15th to 14th by default).
@@ -76,7 +107,10 @@ function ucPeriod(from, to, orders, expenses) {
     if (dep > 0 && inP(depDate)) moneyIn.push({date: depDate, what: `${who}: deposit`, amount: dep, guessed: !o.depositDate});
     const bal = Math.max(0, s.income - s.deposit);
     if (o.balancePaid && bal > 0 && inP(o.balancePaidDate)) moneyIn.push({date: o.balancePaidDate, what: `${who}: balance`, amount: bal});
-    if (o.status !== 'Cancelled' && inP(o.eventDate)) { estCosts += s.costs; if (s.outstanding > 0) owed.push({date: o.eventDate, what: who, amount: s.outstanding}); }
+    // New-style orders keep their costs only in the order: count them on the make day (or event day if there isn't one).
+    const costDay = o.makeDate || o.eventDate;
+    if (o.status !== 'Cancelled' && ownCosts(o) && s.costs > 0 && inP(costDay)) moneyOut.push({date: costDay, what: `${who}: order costs`, amount: s.costs, where: 'Order costs', guessed: true});
+    if (o.status !== 'Cancelled' && !ownCosts(o) && inP(o.eventDate)) { estCosts += s.costs; if (s.outstanding > 0) owed.push({date: o.eventDate, what: who, amount: s.outstanding}); }
   }
   for (const e of expenses) {
     if (!inP(e.date)) continue;
@@ -97,17 +131,17 @@ function calUrl(title, details, date, time) {
   return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(title) + '&dates=' + dates + '&ctz=Europe/London&details=' + encodeURIComponent(details);
 }
 /* ---------- Google Calendar: the entries each order puts in Tina's calendar ---------- */
-// Reminders pop up at 8am five days before and at 8am on the day (or when it starts, if earlier).
-const CAL = {remindAt: 8 * 60, daysBefore: 5, make: {time: '09:00', mins: 60}, post: {time: '10:00', mins: 30}, hand: {time: '10:00', mins: 60}};
+// One reminder pops up at 8am on the day (or when it starts, if earlier).
+const CAL = {remindAt: 8 * 60, make: {time: '09:00', mins: 60}, post: {time: '10:00', mins: 30}, hand: {time: '10:00', mins: 60}};
 function calReminders(time) {
   const [h, m] = time.split(':').map(Number), start = h * 60 + m;
-  return [CAL.daysBefore * 1440 + start - CAL.remindAt, Math.max(0, start - CAL.remindAt)];
+  return [Math.max(0, start - CAL.remindAt)];
 }
 function calEvents(o) {
   if (!o || o.example || o.status === 'Cancelled') return [];
-  const name = o.customerName || 'Customer', h = handover(o);
-  const items = [o.orderType === 'sample' ? 'Sample box (' + (o.biscuitQty || PRICING.sample.qty) + ' biscuits)' : [o.biscuits && (o.biscuitQty || '?') + ' biscuits', o.cupcakes && (o.cupcakeQty || '?') + ' cupcakes'].filter(Boolean).join(' + ')].filter(Boolean).join('');
-  const note = [items, o.eventDate && 'Event: ' + o.eventDate.split('-').reverse().join('/'), o.details, o.colourScheme && 'Colours: ' + o.colourScheme, o.allergies && 'ALLERGIES: ' + o.allergies, o.dietary && 'Dietary: ' + o.dietary, o.phone && 'Phone: ' + o.phone].filter(Boolean).join('\n');
+  const web = !!(o.stripeId || o.source === 'Website (Stripe)'), name = (o.customerName || 'Customer') + (web ? ' (WEBSITE ORDER)' : ''), h = handover(o);
+  const items = web ? (o.product || '') : [o.orderType === 'sample' ? 'Sample box (' + (o.biscuitQty || PRICING.sample.qty) + ' biscuits)' : [o.biscuits && (o.biscuitQty || '?') + ' biscuits', o.cupcakes && (o.cupcakeQty || '?') + ' cupcakes'].filter(Boolean).join(' + ')].filter(Boolean).join('');
+  const note = [web && 'WEBSITE ORDER: bought and paid on tinasbespoketreats.com (Stripe).', items, o.productInfo && "What's in it: " + o.productInfo, o.eventDate && 'Event: ' + o.eventDate.split('-').reverse().join('/'), o.details, o.colourScheme && 'Colours: ' + o.colourScheme, o.allergies && 'ALLERGIES: ' + o.allergies, o.dietary && 'Dietary: ' + o.dietary, o.phone && 'Phone: ' + o.phone].filter(Boolean).join('\n');
   const out = [], ev = (key, title, date, time, mins, extra = '', location = '') => out.push({key, title, date, time, mins, details: note + extra, location, reminders: calReminders(time)});
   if (o.makeDate) ev('make', '🍪 Make: ' + name + (items ? ' (' + items + ')' : ''), o.makeDate, CAL.make.time, CAL.make.mins);
   if (oldPostDate(o)) ev('post', 'Post: ' + name + (items ? ' (' + items + ')' : ''), o.postDate, CAL.post.time, CAL.post.mins, o.deliveryAddress ? '\nAddress: ' + o.deliveryAddress : '');
@@ -217,5 +251,15 @@ function quote(q, cfg = PRICING) {
   return {n, tier, lines: priced, boxes, drive: drive ? {miles, mins: driveMins, congestion: cc, petrol, mpg, perMile: fuelPence(1, petrol, mpg), fuel: Math.round(fuel)} : null, charge, deposit: Math.round(charge.total / 2), cost, sheets, profit, minutes, hours, perHour,
     verdict: !n ? 'empty' : n < cfg.minOrder ? 'min' : perHour >= cfg.hourly ? 'good' : 'low'};
 }
+// Hand delivery: £14 an hour for the drive there (plus any extra minutes for traffic), 55p a mile there and back,
+// to the nearest £1, £6 minimum, plus the Congestion Charge when ticked. Also what the petrol costs and what she keeps.
+function deliveryPrice(q, cfg = PRICING) {
+  const c = cfg.car, miles = Math.max(0, +q.miles || 0), extra = Math.max(0, Math.round(+q.extraMins || 0));
+  const base = +q.driveMins > 0 ? Math.round(+q.driveMins) : Math.round(miles / 2 / c.londonMph * 60), mins = base + extra;
+  const time = mins / 60 * c.perHour, mileage = miles * c.perMile, rounded = Math.round((time + mileage) / 100) * 100;
+  const drive = miles ? Math.max(c.minCharge, rounded) : 0, cc = miles && q.congestion ? c.congestion : 0, total = drive + cc;
+  const petrol = q.petrol > 0 ? +q.petrol : c.petrol, mpg = q.mpg > 0 ? +q.mpg : c.mpg, fuel = Math.round(fuelPence(miles, petrol, mpg)), cost = fuel + cc;
+  return {miles, mins, extra, time: Math.round(time), mileage: Math.round(mileage), drive, minUsed: !!miles && rounded < c.minCharge, cc, total, fuel, cost, keep: total - cost, perMile: fuelPence(1, petrol, mpg)};
+}
 const csvCell = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-if (typeof module !== 'undefined') module.exports = {sendsOut, oldPostDate, CAL, calEvents, calReminders, calSig, calOrder, SOURCES, P, gbp, sums, jobs, month, calUrl, handover, dueDate, csvCell, addDays, PRICING, quote, fuelPence, roundTripMiles, inCongestionZone, driveMinsThere, ucDefault, ucShift, ucPeriod};
+if (typeof module !== 'undefined') module.exports = {sendsOut, oldPostDate, CAL, calEvents, calReminders, calSig, calOrder, SOURCES, P, gbp, sums, jobs, month, calUrl, handover, dueDate, csvCell, addDays, PRICING, quote, fuelPence, roundTripMiles, inCongestionZone, driveMinsThere, deliveryPrice, ucDefault, ucShift, ucPeriod};

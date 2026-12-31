@@ -3,22 +3,31 @@
 const app = document.getElementById('app');
 const S = {orders: [], expenses: [], db: null, ready: {o: false, e: false}, stale: false, failed: false, year: null, ym: null, q: '', status: 'Active', open: null, dirty: false, downloads: null, uc: null};
 const STATUSES = ['Confirmed', 'In progress', 'Ready', 'Completed', 'Cancelled'];
-const CATS = ['Packaging', 'Cutters', 'Ingredients', 'Branding materials', 'Marketing ads', 'Business apps / online tools', 'Postage', 'Delivery / petrol', 'Business equipment', 'Other'];
+const CATS = ['Packaging', 'Cutters', 'Ingredients', 'Branding materials', 'Marketing ads', 'Business apps / online tools', 'Postage', 'Delivery / petrol', 'Business equipment', 'Card fees (Stripe)', 'Other'];
 const catOpts = sel => CATS.concat(sel && !CATS.includes(sel) ? [sel] : []).map(c => `<option ${c === sel ? 'selected' : ''}>${esc(c)}</option>`).join('');
-const UC_TYPE = {Ingredients: 'Goods and materials', Packaging: 'Goods and materials', Equipment: 'Office and equipment costs', Marketing: 'Marketing and advertising'};
+const UC_TYPE = {Ingredients: 'Goods and materials', Packaging: 'Goods and materials', Equipment: 'Office and equipment costs', Marketing: 'Marketing and advertising', 'Card fees (Stripe)': 'Other business expenses'};
 const DRAFT = 'tina-order-draft', EDIT_DRAFT = 'tina-order-edit-', ENQ_DRAFT = 'tina-enq-draft-', MAIL_OK = 'tina-mail-ok';
 const getDraft = k => { try { return JSON.parse(localStorage.getItem(k)) || null; } catch (e) { return null; } };
 const putDraft = (k, v) => { try { v ? localStorage.setItem(k, JSON.stringify(v)) : localStorage.removeItem(k); return true; } catch (e) { return false; } };
-const CAL_ID = '00000000-0000-4000-8000-0000000ca1e0', CAL_LAST = 'tina-cal-synced', PAY_ID = '00000000-0000-4000-8000-0000000a1d00';
-const CAL_SCRIPT = "// Tina's Order Book -> Google Calendar and Gmail. Paste all of this into your Apps Script project.\nconst SECRET = '__SECRET__';\nconst CAL_NAME = \"Tina's Orders\";\nconst TZ = 'Europe/London';\n\nfunction doGet() { return out_({ok: true, name: CAL_NAME, mail: true}); }\n\nfunction doPost(e) {\n  let body;\n  try { body = JSON.parse(e.postData.contents); } catch (x) { return out_({ok: false, error: 'bad request'}); }\n  if (body.secret !== SECRET) return out_({ok: false, error: 'wrong secret'});\n  if (body.action === 'ping') return out_({ok: true, mail: true, thread: true, emoji: true, inline: true, pics: true, fresh: true});\n  if (body.action === 'mail') return mail_(body);\n  if (body.action === 'pic') return pic_(body);\n  if (body.action === 'thread') return thread_(body);\n  const lock = LockService.getScriptLock();\n  lock.waitLock(60000);\n  try {\n    const cal = calendar_(), byOrder = {};\n    cal.getEvents(new Date(2020, 0, 1), new Date(2040, 0, 1)).forEach(function (ev) {\n      const id = ev.getTag('tbOrder');\n      if (id) (byOrder[id] = byOrder[id] || []).push(ev);\n    });\n    const seen = {};\n    let changed = 0;\n    (body.orders || []).forEach(function (o) {\n      seen[o.id] = true;\n      const old = byOrder[o.id] || [], events = o.events || [];\n      if (old.length === events.length && old.every(function (ev) { return ev.getTag('tbSig') === o.sig; })) return;\n      old.forEach(function (ev) { ev.deleteEvent(); });\n      events.forEach(function (x) {\n        const start = Utilities.parseDate(x.date + ' ' + x.time, TZ, 'yyyy-MM-dd HH:mm');\n        const ev = cal.createEvent(x.title, start, new Date(start.getTime() + x.mins * 60000), {description: x.details || '', location: x.location || ''});\n        ev.setTag('tbOrder', o.id); ev.setTag('tbSig', o.sig);\n        ev.removeAllReminders();\n        (x.reminders || []).forEach(function (m) { ev.addPopupReminder(m); });\n      });\n      changed++;\n    });\n    if (body.full) Object.keys(byOrder).forEach(function (id) {\n      if (!seen[id]) { byOrder[id].forEach(function (ev) { ev.deleteEvent(); }); changed++; }\n    });\n    return out_({ok: true, changed: changed});\n  } catch (x) {\n    return out_({ok: false, error: String(x && x.message || x)});\n  } finally {\n    lock.releaseLock();\n  }\n}\n\nfunction calendar_() {\n  const found = CalendarApp.getCalendarsByName(CAL_NAME)[0];\n  return found || CalendarApp.createCalendar(CAL_NAME, {color: CalendarApp.Color.PINK, timeZone: TZ});\n}\n\n// Sends an email from your Gmail, with any pictures attached.\nfunction mail_(b) {\n  try {\n    const to = String(b.to || '').trim();\n    if (!/^[^\\s@,;]+@[^\\s@,;]+\\.[^\\s@,;]+$/.test(to)) return out_({ok: false, error: 'bad email address'});\n    const files = (b.attachments || []).slice(0, 8).map(function (f) {\n      return Utilities.newBlob(Utilities.base64Decode(f.data), f.type || 'image/jpeg', f.name || 'picture.jpg');\n    });\n    const raw = String(b.body || ''), text = raw.replace(/[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]/g, '');\n    // Pictures show inside the email itself (not just as attachments), so customers see them straight away in Gmail.\n    const inline = {}, imgs = files.map(function (blob, i) { inline['pic' + i] = blob; return '<p><img src=\"cid:pic' + i + '\" alt=\"Picture ' + (i + 1) + '\" style=\"max-width:100%;height:auto;border-radius:8px\"></p>'; }).join('');\n    const opts = {name: \"Tina's Bespoke Treats\", htmlBody: html_(raw) + imgs, inlineImages: inline};\n    let threaded = false;\n    try { const req = latestFrom_(to); if (req) { req.reply(text, opts); threaded = true; } } catch (x) {}\n    if (!threaded) GmailApp.sendEmail(to, String(b.subject || \"Tina's Bespoke Treats\").slice(0, 200), text, opts);\n    return out_({ok: true, sent: true, threaded: threaded});\n  } catch (x) {\n    return out_({ok: false, error: String(x && x.message || x)});\n  }\n}\n\n// Gmail mangles emojis in plain-text emails (they arrive as ��), so the email is also sent as HTML\n// with every emoji and special character written as a code Gmail always shows correctly.\nfunction html_(t) {\n  const s = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')\n    .replace(/[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]|[^\\x00-\\x7F]/g, function (c) { return '&#' + c.codePointAt(0) + ';'; })\n    .replace(/\\r?\\n/g, '<br>');\n  return '<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222\">' + s + '</div>';\n}\n\n// The newest email the customer sent you, so your reply follows on in the same chain.\n// Only emails really sent by the customer count: replying to your own website notification\n// (\"Re: New quote request…\") lands in junk folders, because the customer never had that email.\nfunction latestFrom_(to) {\n  const lc = to.toLowerCase();\n  let best = null, when = 0;\n  GmailApp.search('\"' + to + '\" newer_than:365d', 0, 20).forEach(function (t) {\n    t.getMessages().forEach(function (m) {\n      const fr = (m.getFrom() || '').toLowerCase();\n      if (fr.indexOf(lc) >= 0 && m.getDate().getTime() > when) { best = m; when = m.getDate().getTime(); }\n    });\n  });\n  return best;\n}\n\n// Every email to or from this customer in the last year, oldest first.\nfunction thread_(b) {\n  try {\n    const to = String(b.email || '').trim(), lc = to.toLowerCase(), list = [];\n    if (!to) return out_({ok: true, messages: []});\n    GmailApp.search('\"' + to + '\" newer_than:365d', 0, 30).forEach(function (t) {\n      t.getMessages().forEach(function (m) {\n        const fr = (m.getFrom() || '').toLowerCase(), rt = (m.getReplyTo() || '').toLowerCase(), tt = ((m.getTo() || '') + ' ' + (m.getCc() || '')).toLowerCase();\n        if (fr.indexOf(lc) < 0 && rt.indexOf(lc) < 0 && tt.indexOf(lc) < 0) return;\n        list.push({id: m.getId(), at: m.getDate().toISOString(), mine: fr.indexOf(lc) < 0 && rt.indexOf(lc) < 0, subject: m.getSubject(), text: clean_(m.getPlainBody()), files: m.getAttachments().length,\n          pics: m.getAttachments().map(function (f, i) { return {i: i, name: f.getName(), type: f.getContentType(), size: f.getSize()}; }).filter(function (p) { return /^image\\//.test(p.type) && p.size < 10485760; })});\n      });\n    });\n    list.sort(function (x, y) { return x.at < y.at ? -1 : 1; });\n    return out_({ok: true, messages: list.slice(-60)});\n  } catch (x) {\n    return out_({ok: false, error: String(x && x.message || x)});\n  }\n}\n\n// One picture from an email, so the order book can show pictures customers send.\nfunction pic_(b) {\n  try {\n    const f = GmailApp.getMessageById(String(b.id)).getAttachments()[+b.i];\n    if (!f || !/^image\\//.test(f.getContentType())) return out_({ok: false, error: 'not a picture'});\n    return out_({ok: true, type: f.getContentType(), name: f.getName(), data: Utilities.base64Encode(f.getBytes())});\n  } catch (x) {\n    return out_({ok: false, error: String(x && x.message || x)});\n  }\n}\n\nfunction clean_(t) {\n  const out = [];\n  const lines = String(t || '').replace(/\\r/g, '').split('\\n');\n  for (let i = 0; i < lines.length; i++) {\n    const l = lines[i];\n    if (/^On .+wrote:\\s*$/.test(l) || /^-+ ?Original Message/i.test(l) || /^>/.test(l) || (/^From: /.test(l) && out.length)) break;\n    out.push(l);\n  }\n  return out.join('\\n').trim().slice(0, 3000);\n}\n\n// Press Run on this once in the editor so Google asks for permission to use your calendar and send email.\nfunction setUp() { calendar_(); GmailApp.getAliases(); }\n\nfunction out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }\n";
+const CAL_ID = '00000000-0000-4000-8000-0000000ca1e0', CAL_LAST = 'tina-cal-synced', PAY_ID = '00000000-0000-4000-8000-0000000a1d00', SHOP_ID = '00000000-0000-4000-8000-000000005409';
+const CAL_SCRIPT = "// Tina's Order Book -> Google Calendar and Gmail. Paste all of this into your Apps Script project.\nconst SECRET = '__SECRET__';\nconst CAL_NAME = \"Tina's Orders\";\nconst TZ = 'Europe/London';\n\nfunction doGet() { return out_({ok: true, name: CAL_NAME, mail: true}); }\n\nfunction doPost(e) {\n  let body;\n  try { body = JSON.parse(e.postData.contents); } catch (x) { return out_({ok: false, error: 'bad request'}); }\n  if (body.secret !== SECRET) return out_({ok: false, error: 'wrong secret'});\n  if (body.action === 'ping') return out_({ok: true, mail: true, thread: true, emoji: true, inline: true, pics: true, fresh: true, brand: true, meta: true, stripe: true, stripeKey: !!PropertiesService.getScriptProperties().getProperty('STRIPE_KEY')});\n  if (body.action === 'mail') return mail_(body);\n  if (body.action === 'pic') return pic_(body);\n  if (body.action === 'stripe') return stripe_(body);\n  if (body.action === 'thread') return thread_(body);\n  const lock = LockService.getScriptLock();\n  lock.waitLock(60000);\n  try {\n    const cal = calendar_(), byOrder = {};\n    cal.getEvents(new Date(2020, 0, 1), new Date(2040, 0, 1)).forEach(function (ev) {\n      const id = ev.getTag('tbOrder');\n      if (id) (byOrder[id] = byOrder[id] || []).push(ev);\n    });\n    const seen = {};\n    let changed = 0;\n    (body.orders || []).forEach(function (o) {\n      seen[o.id] = true;\n      const old = byOrder[o.id] || [], events = o.events || [];\n      if (old.length === events.length && old.every(function (ev) { return ev.getTag('tbSig') === o.sig; })) return;\n      old.forEach(function (ev) { ev.deleteEvent(); });\n      events.forEach(function (x) {\n        const start = Utilities.parseDate(x.date + ' ' + x.time, TZ, 'yyyy-MM-dd HH:mm');\n        const ev = cal.createEvent(x.title, start, new Date(start.getTime() + x.mins * 60000), {description: x.details || '', location: x.location || ''});\n        ev.setTag('tbOrder', o.id); ev.setTag('tbSig', o.sig);\n        ev.removeAllReminders();\n        (x.reminders || []).forEach(function (m) { ev.addPopupReminder(m); });\n      });\n      changed++;\n    });\n    if (body.full) Object.keys(byOrder).forEach(function (id) {\n      if (!seen[id]) { byOrder[id].forEach(function (ev) { ev.deleteEvent(); }); changed++; }\n    });\n    return out_({ok: true, changed: changed});\n  } catch (x) {\n    return out_({ok: false, error: String(x && x.message || x)});\n  } finally {\n    lock.releaseLock();\n  }\n}\n\n// Paid Stripe orders (website payment links), so the order book can add them as orders.\n// Needs a Stripe restricted key with \"Checkout Sessions: Read\", saved in Project Settings > Script properties as STRIPE_KEY.\nfunction stripe_(b) {\n  const key = PropertiesService.getScriptProperties().getProperty('STRIPE_KEY');\n  if (!key) return out_({ok: false, error: 'no stripe key'});\n  const since = Math.floor((+b.since || Date.now() - 60 * 86400000) / 1000), out = [];\n  let after = '', more = true, pages = 0;\n  while (more && pages < 5) {\n    const r = UrlFetchApp.fetch('https://api.stripe.com/v1/checkout/sessions?limit=100&status=complete&created[gte]=' + since + '&expand[]=data.line_items' + (after ? '&starting_after=' + after : ''),\n      {headers: {Authorization: 'Bearer ' + key}, muteHttpExceptions: true});\n    const d = JSON.parse(r.getContentText());\n    if (r.getResponseCode() !== 200) return out_({ok: false, error: (d.error && d.error.message) || 'Stripe said no'});\n    (d.data || []).forEach(function (s) {\n      if (s.payment_status !== 'paid') return;\n      const c = s.customer_details || {}, ship = (s.collected_information && s.collected_information.shipping_details) || s.shipping_details || null;\n      const ad = ship && ship.address || {};\n      out.push({id: s.id, created: s.created * 1000, total: (s.amount_total || 0) / 100, shipping: ((s.shipping_cost && s.shipping_cost.amount_total) || 0) / 100,\n        name: c.name || (ship && ship.name) || '', email: c.email || '', phone: c.phone || '', link: s.payment_link || '',\n        address: ship ? [ship.name, ad.line1, ad.line2, ad.city, ad.postal_code].filter(Boolean).join(', ') : '',\n        items: ((s.line_items && s.line_items.data) || []).map(function (l) { return {name: l.description, qty: l.quantity, total: (l.amount_total || 0) / 100}; }),\n        meta: s.metadata || {}, fields: (s.custom_fields || []).map(function (f) { return {label: (f.label && f.label.custom) || f.key, value: (f.text && f.text.value) || (f.dropdown && f.dropdown.value) || (f.numeric && f.numeric.value) || ''}; })});\n    });\n    more = !!d.has_more; after = d.data && d.data.length ? d.data[d.data.length - 1].id : ''; pages++;\n  }\n  return out_({ok: true, sessions: out});\n}\n\nfunction calendar_() {\n  const found = CalendarApp.getCalendarsByName(CAL_NAME)[0];\n  return found || CalendarApp.createCalendar(CAL_NAME, {color: CalendarApp.Color.PINK, timeZone: TZ});\n}\n\n// Sends an email from your Gmail, with any pictures attached.\nfunction mail_(b) {\n  try {\n    const to = String(b.to || '').trim();\n    if (!/^[^\\s@,;]+@[^\\s@,;]+\\.[^\\s@,;]+$/.test(to)) return out_({ok: false, error: 'bad email address'});\n    const files = (b.attachments || []).slice(0, 8).map(function (f) {\n      return Utilities.newBlob(Utilities.base64Decode(f.data), f.type || 'image/jpeg', f.name || 'picture.jpg');\n    });\n    const raw = String(b.body || ''), text = raw.replace(/[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]/g, '');\n    // Pictures show inside the email itself (not just as attachments), so customers see them straight away in Gmail.\n    const inline = {}, imgs = files.map(function (blob, i) { inline['pic' + i] = blob; return '<p><img src=\"cid:pic' + i + '\" alt=\"Picture ' + (i + 1) + '\" style=\"max-width:100%;height:auto;border-radius:8px\"></p>'; }).join('');\n    const opts = {name: \"Tina's Bespoke Treats\", htmlBody: html_(raw, b.title, imgs), inlineImages: inline};\n    let threaded = false;\n    try { const req = latestFrom_(to); if (req) { req.reply(text, opts); threaded = true; } } catch (x) {}\n    if (!threaded) GmailApp.sendEmail(to, String(b.subject || \"Tina's Bespoke Treats\").slice(0, 200), text, opts);\n    return out_({ok: true, sent: true, threaded: threaded});\n  } catch (x) {\n    return out_({ok: false, error: String(x && x.message || x)});\n  }\n}\n\n// Every customer email uses the Tina's Bespoke Treats branded layout (same look as the website emails):\n// cream background, white card, logo at the top, lilac headings, receipt details in a neat box.\n// Emojis and special characters are written as codes so Gmail always shows them correctly.\nfunction enc_(t) {\n  return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;')\n    .replace(/[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]|[^\\x00-\\x7F]/g, function (c) { return '&#' + c.codePointAt(0) + ';'; });\n}\nfunction html_(t, title, extra) {\n  // The plain-text footer is replaced by the branded footer (with a proper website link).\n  let body = String(t).replace(/\\r/g, '').replace(/\\n*Tina's Bespoke Treats\\n07960 310180[^\\n]*\\s*$/, '');\n  const P = 'margin:0 0 14px', out = [];\n  body.split(/\\n{2,}/).forEach(function (block) {\n    const lines = block.split('\\n');\n    // A heading in capitals followed by \"Label: value\" lines becomes a receipt box.\n    if (lines.length > 1 && /^[A-Z][A-Z ]{3,}$/.test(lines[0].trim()) && lines.slice(1).every(function (l) { return /^[^:]{1,40}:\\s/.test(l); })) {\n      out.push('<p style=\"margin:22px 0 6px;font-family:Arial,Helvetica,sans-serif;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:#AD95C0;font-weight:bold\">' + enc_(lines[0].trim()) + '</p>'\n        + '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#FCF5EF;border-radius:12px;margin:0 0 18px\"><tr><td style=\"padding:12px 16px\">'\n        + '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#4A3B5C\">'\n        + lines.slice(1).map(function (l) { const i = l.indexOf(':'); return '<tr><td valign=\"top\" style=\"padding:4px 12px 4px 0;width:38%;color:#7D6A90\"><b>' + enc_(l.slice(0, i)) + '</b></td><td valign=\"top\" style=\"padding:4px 0;word-break:break-word\">' + enc_(l.slice(i + 1).trim()) + '</td></tr>'; }).join('')\n        + '</table></td></tr></table>');\n      return;\n    }\n    // Sign-off: \"Speak soon,\\nChristina\" with the name in lilac.\n    if (lines.length === 2 && /^Christina$/.test(lines[1].trim())) {\n      out.push('<p style=\"margin:26px 0 0\">' + enc_(lines[0]) + '<br><span style=\"font-size:20px;color:#AD95C0\">Christina</span><br>Tina&#39;s Bespoke Treats</p>');\n      return;\n    }\n    out.push('<p style=\"' + P + '\">' + lines.map(enc_).join('<br>') + '</p>');\n  });\n  return '<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"color-scheme\" content=\"light\"><style>@media only screen and (max-width:480px){.tbt-card{padding:24px 16px !important}.tbt-h1{font-size:22px !important}}</style></head>'\n    + '<body style=\"margin:0;padding:0;background:#FCF5EF\">'\n    + '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#FCF5EF\"><tr><td align=\"center\" style=\"padding:28px 12px\">'\n    + '<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:600px;table-layout:fixed\">'\n    + '<tr><td align=\"center\" style=\"padding:0 0 18px\"><img src=\"https://tinasbespoketreats.com/assets/logo.png\" width=\"150\" alt=\"Tina&#39;s Bespoke Treats\" style=\"display:block;width:150px;max-width:60%;height:auto;border:0\"></td></tr>'\n    + '<tr><td class=\"tbt-card\" style=\"background:#FFFFFF;border-radius:18px;padding:34px 30px;font-family:Georgia,\\'Times New Roman\\',serif;color:#4A3B5C;font-size:16px;line-height:1.6\">'\n    + (title ? '<h1 class=\"tbt-h1\" style=\"margin:0 0 18px;font-family:Georgia,\\'Times New Roman\\',serif;font-weight:normal;font-size:26px;line-height:1.25;color:#AD95C0\">' + enc_(title) + '</h1>' : '')\n    + out.join('') + (extra || '')\n    + '</td></tr>'\n    + '<tr><td align=\"center\" style=\"padding:18px 10px 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#8A7A99\">'\n    + 'Tina&#39;s Bespoke Treats &#183; Bespoke biscuits, handmade in Edmonton, London N9<br>07960 310180 &#183; <a href=\"https://tinasbespoketreats.com\" style=\"color:#8A7A99\">tinasbespoketreats.com</a> &#183; @tinasbespoketreats'\n    + '</td></tr></table></td></tr></table></body></html>';\n}\n\n// The newest email the customer sent you, so your reply follows on in the same chain.\n// Only emails really sent by the customer count: replying to your own website notification\n// (\"Re: New quote request…\") lands in junk folders, because the customer never had that email.\nfunction latestFrom_(to) {\n  const lc = to.toLowerCase();\n  let best = null, when = 0;\n  GmailApp.search('\"' + to + '\" newer_than:365d', 0, 20).forEach(function (t) {\n    t.getMessages().forEach(function (m) {\n      const fr = (m.getFrom() || '').toLowerCase();\n      if (fr.indexOf(lc) >= 0 && m.getDate().getTime() > when) { best = m; when = m.getDate().getTime(); }\n    });\n  });\n  return best;\n}\n\n// Every email to or from this customer in the last year, oldest first.\nfunction thread_(b) {\n  try {\n    const to = String(b.email || '').trim(), lc = to.toLowerCase(), list = [];\n    if (!to) return out_({ok: true, messages: []});\n    GmailApp.search('\"' + to + '\" newer_than:365d', 0, 30).forEach(function (t) {\n      t.getMessages().forEach(function (m) {\n        const fr = (m.getFrom() || '').toLowerCase(), rt = (m.getReplyTo() || '').toLowerCase(), tt = ((m.getTo() || '') + ' ' + (m.getCc() || '')).toLowerCase();\n        if (fr.indexOf(lc) < 0 && rt.indexOf(lc) < 0 && tt.indexOf(lc) < 0) return;\n        list.push({id: m.getId(), at: m.getDate().toISOString(), mine: fr.indexOf(lc) < 0 && rt.indexOf(lc) < 0, subject: m.getSubject(), text: clean_(m.getPlainBody()), files: m.getAttachments().length,\n          pics: m.getAttachments().map(function (f, i) { return {i: i, name: f.getName(), type: f.getContentType(), size: f.getSize()}; }).filter(function (p) { return /^image\\//.test(p.type) && p.size < 10485760; })});\n      });\n    });\n    list.sort(function (x, y) { return x.at < y.at ? -1 : 1; });\n    return out_({ok: true, messages: list.slice(-60)});\n  } catch (x) {\n    return out_({ok: false, error: String(x && x.message || x)});\n  }\n}\n\n// One picture from an email, so the order book can show pictures customers send.\nfunction pic_(b) {\n  try {\n    const f = GmailApp.getMessageById(String(b.id)).getAttachments()[+b.i];\n    if (!f || !/^image\\//.test(f.getContentType())) return out_({ok: false, error: 'not a picture'});\n    return out_({ok: true, type: f.getContentType(), name: f.getName(), data: Utilities.base64Encode(f.getBytes())});\n  } catch (x) {\n    return out_({ok: false, error: String(x && x.message || x)});\n  }\n}\n\nfunction clean_(t) {\n  const out = [];\n  const lines = String(t || '').replace(/\\r/g, '').split('\\n');\n  for (let i = 0; i < lines.length; i++) {\n    const l = lines[i];\n    if (/^On .+wrote:\\s*$/.test(l) || /^-+ ?Original Message/i.test(l) || /^>/.test(l) || (/^From: /.test(l) && out.length)) break;\n    out.push(l);\n  }\n  return out.join('\\n').trim().slice(0, 3000);\n}\n\n// Press Run on this once in the editor so Google asks for every permission it needs (calendar, email, and reaching Stripe). Tick them all.\nfunction setUp() { ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL); calendar_(); GmailApp.getAliases(); UrlFetchApp.fetch('https://api.stripe.com/healthcheck', {muteHttpExceptions: true}); }\n\nfunction out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }\n\n";
 const today = () => iso(new Date());
 S.ym = today().slice(0, 7); S.year = today().slice(0, 4);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+// Reference numbers, worked out automatically (never typed). An enquiry is ENQ- plus the start of its id, the same as in the customer's email.
+// An order made from an enquiry keeps that enquiry's reference; a website (Stripe) order uses TBT-, the same as its confirmation email.
+const enqRef = e => 'ENQ-' + String(e && e.id || '').replace(/[^a-z0-9]/gi, '').slice(0, 6).toUpperCase();
+const orderRef = o => { if (!o) return ''; const e = (S.enquiries || []).find(x => x.order_id === o.id); if (e) return enqRef(e); if (o.enquiryRef) return o.enquiryRef; if (o.stripeId) return 'TBT-' + String(o.stripeId).replace(/^cs_(live|test)_/, '').replace(/[^a-z0-9]/gi, '').slice(-6).toUpperCase(); return ''; };
+const orderEnq = o => { const en = (S.enquiries || []).find(x => x.order_id === o.id || (o.enquiryId && x.id === o.enquiryId)); return en && (en.files || []).length ? en : null; };
+const refTag = r => r ? ` <span class="pill">Ref ${esc(r)}</span>` : '';
+const isWeb = o => !!(o && (o.stripeId || o.source === 'Website (Stripe)')), WEB_PILL = '<span class="pill web">Website order</span>';
 const fmt = (s, o = {day: 'numeric', month: 'short', year: 'numeric'}) => s ? new Date(s + 'T12:00:00').toLocaleDateString('en-GB', o) : '';
 const toast = m => { const t = document.getElementById('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3200); };
-const what = o => o.orderType === 'sample' ? 'Sample box (' + (o.biscuitQty || PRICING.sample.qty) + ' biscuits)' : [o.biscuits && (o.biscuitQty || '?') + ' biscuits', o.cupcakes && (o.cupcakeQty || '?') + ' cupcakes'].filter(Boolean).join(' + ') || 'Items not set';
+const what = o => o.product ? o.product : o.orderType === 'sample' ? 'Sample box (' + (o.biscuitQty || PRICING.sample.qty) + ' biscuits)' : [o.biscuits && (o.biscuitQty || '?') + ' biscuits', o.cupcakes && (o.cupcakeQty || '?') + ' cupcakes'].filter(Boolean).join(' + ') || 'Items not set';
 const dateTab = (s, cls = '') => s ? `<div class="tab ${cls}"><span>${fmt(s, {month: 'short'})}</span><b>${fmt(s, {day: 'numeric'})}</b><span>${fmt(s, {weekday: 'short'})}</span></div>` : '<div class="tab"><b>?</b></div>';
 const route = () => (location.hash || '#coming-up').slice(1);
+// Each expense on an order, listed under the expenses line in its totals.
+const costRows = o => allCosts(o).map(c => `<div class="sub"><span>${esc([c.type, c.item].filter(Boolean).join(' – ') || 'Other')}</span><span>${gbp(P(c.amount))}</span></div>`).join('');
 const hasExamples = () => S.orders.some(o => o.example) || S.expenses.some(e => e.example);
 
 function dataNote() {
@@ -33,10 +42,10 @@ function render() {
   const r = route();
   document.querySelectorAll('nav a').forEach(a => a.dataset.r === (r.startsWith('order-') ? 'orders' : r.startsWith('enquir') ? 'enquiries' : r) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   navBadge();
-  if (r === 'new-order' || r === 'edit' || r === 'price' || r === 'enquiry-new') return; // forms are drawn once by go()
+  if (r === 'new-order' || r === 'edit' || r === 'delivery' || r === 'enquiry-new') return; // forms are drawn once by go()
   if (r === 'enquiries') return viewEnquiries();
-  if (r.startsWith('enquiry/')) { const id = r.slice(8); if (S.enqOpen === id && S.enqTyping && app.querySelector('#eMsg')) return; S.enqOpen = id; return viewEnquiry(); }
-  if (r === 'calendar' && app.querySelector('#calPage')) return;
+  if (r.startsWith('enquiry/')) { const id = r.slice(8); if (S.enqOpen === id && S.enqTyping) return; S.enqOpen = id; return viewEnquiry(); }
+  if (r === 'calendar' && app.querySelector('#calPage')?.dataset.on === (S.cal ? '1' : '0')) return;
   if (r === 'orders') viewOrders(); else if (r === 'calendar') viewCalendar(); else if (r === 'money') viewMoney(); else if (r === 'order') viewOrder(); else viewHome();
 }
 
@@ -67,7 +76,7 @@ function viewHome() {
   const m = month(t.slice(0, 7), S.orders, S.expenses);
   const noMake = S.orders.filter(o => !['Cancelled', 'Completed'].includes(o.status) && !o.makeDate);
   const days = {}; soon.forEach(j => (days[j.date] ||= []).push(j));
-  const job = j => `<button class="job" data-open="${esc(j.o.id)}"><span class="pill ${j.kind}">${esc(j.label)}</span><strong>${esc(j.o.customerName)}</strong><span class="muted">${esc(what(j.o))}${j.time ? ' at ' + esc(j.time) : ''}</span>${j.o.example ? '<span class="pill">Example</span>' : ''}${j.o.allergies ? `<span class="allergy small">Allergy: ${esc(j.o.allergies)}</span>` : ''}</button>`;
+  const job = j => `<button class="job" data-open="${esc(j.o.id)}"><span class="pill ${j.kind}">${esc(j.label)}</span><strong>${esc(j.o.customerName)}</strong><span class="muted">${esc(what(j.o))}${j.time ? ' at ' + esc(j.time) : ''}</span>${j.o.example ? '<span class="pill">Example</span>' : ''}${isWeb(j.o) ? WEB_PILL : ''}${j.o.allergies ? `<span class="allergy small">Allergy: ${esc(j.o.allergies)}</span>` : ''}</button>`;
   app.innerHTML = `${dataNote()}${calNote()}
   <div class="stats">
     <div class="stat"><b>${all.filter(j => j.date >= t && j.date <= week && j.kind !== 'event').length}</b><span>Jobs in the next 7 days</span></div>
@@ -90,7 +99,79 @@ function viewOrders() {
   app.innerHTML = `${dataNote()}<div class="row between"><h2>Orders</h2><a class="btn" href="#new-order">Add an order</a></div>
   <div class="row"><input type="search" id="q" aria-label="Search orders" placeholder="Search name, theme, colour…" value="${esc(S.q)}" style="flex:1 1 200px">
   <select id="fs" aria-label="Show" style="flex:0 1 170px">${['Active', ...STATUSES, 'All'].map(s => `<option ${s === S.status ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
-  <div class="stack" id="list">${list.length ? list.map(o => { const s = sums(o); return `<button class="docket" data-open="${esc(o.id)}">${dateTab(o.eventDate)}<div style="min-width:0"><strong>${esc(o.customerName)}</strong> ${o.example ? '<span class="pill">Example</span>' : ''}<div class="muted small">${esc(what(o))} · ${esc({delivery: 'Hand delivery', post: 'Postage', collection: 'Collection'}[o.fulfilment] || 'Delivery not set')}</div>${o.allergies ? `<div class="allergy small">Allergy: ${esc(o.allergies)}</div>` : ''}</div><div class="sum"><strong>${gbp(s.income)}</strong><br>${s.outstanding ? `<span class="pill pay">${gbp(s.outstanding)} to pay</span>` : '<span class="pill done">Paid</span>'}</div></button>`; }).join('') : `<div class="empty">No orders match. Try "All" or add a new order.</div>`}</div>`;
+  <div class="stack" id="list">${list.length ? list.map(o => { const s = sums(o); return `<button class="docket" data-open="${esc(o.id)}">${dateTab(o.eventDate)}<div style="min-width:0"><strong>${esc(o.customerName)}</strong> ${o.example ? '<span class="pill">Example</span>' : ''}${isWeb(o) ? WEB_PILL : ''}<div class="muted small">${esc(what(o))} · ${esc({delivery: 'Hand delivery', post: 'Postage', collection: 'Collection'}[o.fulfilment] || 'Delivery not set')}</div>${o.allergies ? `<div class="allergy small">Allergy: ${esc(o.allergies)}</div>` : ''}</div><div class="sum"><strong>${gbp(s.income)}</strong><br>${s.outstanding ? `<span class="pill pay">${gbp(s.outstanding)} to pay</span>` : '<span class="pill done">Paid</span>'}</div></button>`; }).join('') : `<div class="empty">No orders match. Try "All" or add a new order.</div>`}</div>`;
+}
+
+/* Customer emails: a thank-you when an order is paid, and tracking numbers for posted orders (sent from Tina's Gmail through the Google connection) */
+const trackUrl = n => 'https://www.royalmail.com/track-your-item#/tracking-results/' + encodeURIComponent(String(n || '').replace(/\s+/g, ''));
+const firstOf = o => (o.customerName || '').trim().split(/\s+/)[0] || 'there';
+const COLLECT_ADDR = '130 Oaklands Avenue, Edmonton, London N9 7LJ';
+const SIGN = "\n\nSpeak soon,\nChristina\nTina's Bespoke Treats\n07960 310180 · tinasbespoketreats.com";
+function thanksText(o) {
+  const h = handover(o), when = h.date ? fmt(h.date) : '';
+  // No times here: Tina arranges collection and delivery times with the customer herself.
+  const how = o.fulfilment === 'post' ? (when ? 'Your order will be posted on ' + when + ' by Royal Mail Tracked 24' : 'Your order will be posted by Royal Mail Tracked 24') + ', and I’ll send you an update with your tracking number soon.'
+    : o.fulfilment === 'delivery' ? (when ? 'Your order will be hand delivered on ' + when + '.' : 'Your order will be hand delivered on the date we agreed.') + ' I’ll send you an email or text message to confirm the time.'
+    : (when ? 'Your order will be ready to collect on ' + when : 'Your order will be ready to collect on the date we agreed') + ' from my registered home kitchen:\n' + COLLECT_ADDR + '\n\nI’ll be in touch to arrange a collection time. If you have a preference, please let me know closer to the time by text or email.\n\nRunning late on the day? Please call or text me on 07960 310180 or email orders@tinasbespoketreats.com. If no one will be in at your preferred time, I can leave your order at the front of the house, under shelter, in a bag, and send you a picture so you know what it looks like and where it is. Just let me know.';
+  const ref = orderRef(o), first = realFirst(o);
+  return (first ? 'Hi ' + first : 'Hi') + ',\n\nThank you so much for your order! It is greatly appreciated, and I can’t wait to create this for you. 💜\n\nYour payment has been received and your order is now confirmed.\n\nYOUR RECEIPT'
+    + (ref ? '\nOrder reference: ' + ref : '') + '\nOrder: ' + what(o) + '\nAmount paid: ' + gbp(sums(o).income) + '\nDate paid: ' + fmt(o.balancePaidDate || today()) + '\n\n' + how
+    + '\n\nIf you have any questions, just reply to this email. Thank you for supporting my small business!' + SIGN;
+}
+function reminderText(o) {
+  const first = realFirst(o), ref = orderRef(o);
+  return (first ? 'Hi ' + first : 'Hi there') + ',\n\nJust a quick update about your order' + (ref ? ' (' + ref + ')' : '') + '. If you’d like to go ahead, I’ll need to receive full payment to confirm it and secure your date.\n\nYOUR ORDER\nOrder: ' + what(o) + '\nAmount to pay: ' + gbp(sums(o).outstanding)
+    + '\n\nIf you need my payment details again or have any questions, just reply to this email. If you’ve already paid, thank you, and please ignore this message.' + SIGN;
+}
+async function sendReminder(o) {
+  if (!S.cal) { toast('Connect Google first (Calendar and email, at the bottom of the Calendar page), so the order book can send emails.'); return; }
+  try { await calPost(S.cal, {action: 'mail', to: o.email, subject: "Your Tina's Bespoke Treats order: payment to confirm 💜", title: 'Your order is ready to confirm', body: reminderText(o)});
+    await S.db.doc('orders/' + o.id).update({reminderSentAt: today(), updatedAt: new Date().toISOString()}); toast('Payment reminder sent to ' + firstOf(o)); }
+  catch (x) { toast("The reminder didn't send. Check your connection and try again."); }
+}
+function trackingText(o, no) {
+  return 'Hi ' + firstOf(o) + ',\n\nGood news, your order is on its way! 📦\n\nIt has been sent by Royal Mail Tracked 24.\nTracking number: ' + no + '\nTrack your parcel: ' + trackUrl(no)
+    + '\n\nWhen it arrives, please open it straight away and keep your biscuits somewhere cool and dry, out of the fridge.\n\nI hope you love them!' + SIGN;
+}
+// Sends the thank-you once per order. Website (Stripe) orders get it too, from 31 Dec 2026, because Stripe's receipt has no collection details. force = Tina pressed the button.
+const WEB_THANKS_FROM = '2026-12-31';
+async function sendThanks(o, force) {
+  if (!o || (isWeb(o) && !force && (o.createdAt || '').slice(0, 10) < WEB_THANKS_FROM) || !o.balancePaid || !o.email || (o.thanksSentAt && !force) || o.example) return;
+  if (!S.cal) { toast('Paid. Connect Google (Calendar and email) so thank-you emails send by themselves.'); return; }
+  try { await calPost(S.cal, {action: 'mail', to: o.email, subject: "Thank you for your order 💜 Your receipt from Tina's Bespoke Treats", title: 'Thank you for your order', body: thanksText(o)});
+    await S.db.doc('orders/' + o.id).update({thanksSentAt: today(), updatedAt: new Date().toISOString()}); toast('Thank-you email sent to ' + firstOf(o)); }
+  catch (x) { toast("Paid, but the thank-you email didn't send. Open the order and press Send thank-you email now."); }
+}
+
+/* Google review request: goes once per completed order, 5 days after the customer receives it (6 days after posting, as Tracked 24 takes a day) */
+const REVIEW_FROM = '2026-12-27';
+// The customer's first name, or '' when the order has no real name (an email, an @handle, a business, or the website's stand-in).
+function realFirst(o) {
+  const n = (o.customerName || '').trim();
+  if (!n || /[@\d&_]/.test(n) || /\b(customer|unknown|ltd|limited|company|events?|school|nursery)\b/i.test(n)) return '';
+  const f = n.split(/\s+/)[0];
+  if (/^(mr|mrs|ms|miss|mx|dr|the|n\/a|none|test)\.?$/i.test(f) || !/^\p{L}[\p{L}'’-]+$/u.test(f)) return '';
+  return f[0].toUpperCase() + f.slice(1);
+}
+const reviewDay = o => { const d = handover(o).date; return d && d >= REVIEW_FROM ? addDays(d, o.fulfilment === 'post' ? 6 : 5) : ''; };
+// Completed orders still waiting for their review email. They're handed to the Google script, which sends each one on its day
+// (once a day, even when the order book is closed) and tells the order book which have gone.
+const reviewWaiting = o => o.status === 'Completed' && !o.example && !!o.email && !o.reviewAskedAt && !!reviewDay(o);
+let reviewRun = false, reviewAgain = false;
+async function syncReviews() {
+  if (reviewRun) { reviewAgain = true; return; }
+  if (!S.cal || S.failed) return;
+  reviewRun = true;
+  try {
+    do {
+      reviewAgain = false;
+      const d = await calPost(S.cal, {action: 'reviews', reviews: S.orders.filter(reviewWaiting).map(o => ({id: o.id, to: o.email.trim(), first: realFirst(o), day: reviewDay(o)}))});
+      let n = 0;
+      for (const o of S.orders.filter(o => d.sent && d.sent[o.id] && !o.reviewAskedAt)) { const {id, ...rec} = o; await TB.put('orders', id, {...rec, reviewAskedAt: d.sent[id]}); n++; }
+      if (n) await load();
+    } while (reviewAgain && !S.failed);
+  } catch (x) { /* offline: tries again next time */ }
+  finally { reviewRun = false; }
 }
 
 function viewOrder() {
@@ -99,40 +180,74 @@ function viewOrder() {
   const s = sums(o), h = handover(o), note = [what(o), o.details, o.colourScheme && 'Colours: ' + o.colourScheme, o.allergies && 'ALLERGIES: ' + o.allergies, o.phone && 'Phone: ' + o.phone].filter(Boolean).join('\n');
   const cal = [o.makeDate && ['Make day', calUrl('🍪 Make: ' + o.customerName + ' (' + what(o) + ')', note, o.makeDate)], oldPostDate(o) && ['Post day', calUrl('Post: ' + o.customerName + ' (' + what(o) + ')', note, o.postDate)], h.date && [h.label === 'Post' ? 'Post day' : h.label, calUrl(h.label + ': ' + o.customerName, note + (o.deliveryAddress ? '\nAddress: ' + o.deliveryAddress : ''), h.date, h.time)], s.outstanding && dueDate(o) && ['Payment due', calUrl('Payment due ' + gbp(s.outstanding) + ': ' + o.customerName, note, dueDate(o))]].filter(Boolean);
   const item = (k, v) => v ? `<div><h3>${k}</h3>${esc(v)}</div>` : '';
-  app.innerHTML = `<div class="row between"><div><h2>${esc(o.customerName)}</h2><span class="muted">${esc(what(o))} for ${fmt(o.eventDate) || 'date not set'}</span></div>
+  app.innerHTML = `<div class="row between"><div><h2>${esc(o.customerName)} ${isWeb(o) ? WEB_PILL : ''}${refTag(orderRef(o))}</h2><span class="muted">${esc(what(o))} · ${h.date ? ({Deliver: 'Delivery', Post: 'Posting', Collection: 'Collection'}[h.label] || 'Hand over') + ' on ' + fmt(h.date) : 'date not set'}</span></div>
   <div class="row"><label class="lab" for="st">Status</label><select id="st" style="width:auto">${STATUSES.map(x => `<option ${x === o.status ? 'selected' : ''}>${x}</option>`).join('')}</select></div></div>
+  ${isWeb(o) ? `<div class="notice web"><span><b>Website order.</b> Bought and paid on your website through Stripe${o.balancePaidDate ? ' on ' + fmt(o.balancePaidDate) : ''}. It counts as <b>Website income</b> on the Money page.${o.needsDates ? ' <b>No dates yet:</b> add them for this product on the <a href="#calendar">Calendar</a> page.' : ''}</span></div>` : ''}
   ${o.status !== 'Cancelled' ? `<section class="card progress"><h3>Progress</h3>
     <label class="tick bigtick"><input type="checkbox" id="pMade" ${o.made ? 'checked' : ''}><span><b>Order made</b><span class="hint">Takes the make day off your to-do list. The ${h.label === 'Post' ? 'post day' : h.label === 'Deliver' ? 'delivery' : 'collection'} stays on until you tick it below.</span></span></label>
-    <label class="tick bigtick"><input type="checkbox" id="pDone" ${o.handedOver || o.status === 'Completed' ? 'checked' : ''}><span><b>${h.label === 'Post' ? 'Posted' : h.label === 'Deliver' ? 'Delivered' : 'Collected'}</b><span class="hint">Ticking this marks the whole order as Completed.</span></span></label>
+    <label class="tick bigtick"><input type="checkbox" id="pDone" ${o.handedOver || o.status === 'Completed' ? 'checked' : ''}><span><b>${h.label === 'Post' ? 'Posted' : h.label === 'Deliver' ? 'Delivered' : 'Collected'}</b><span class="hint">Ticking this marks the whole order as Completed.${s.outstanding ? ` You can't complete it until they've paid the ${gbp(s.outstanding)} outstanding.` : ''}</span></span></label>
+    <p class="err" id="doneErr" role="alert" hidden></p>
   </section>` : ''}
   ${o.example ? '<div class="notice"><span>This is an example order.</span></div>' : ''}
   ${o.orderType === 'sample' ? `<div class="notice"><span><b>Sample box.</b> If they book a full order, take ${gbp(PRICING.sample.price)} off it.</span></div>` : ''}
   ${o.allergies ? `<div class="notice bad"><span class="allergy">Allergies: ${esc(o.allergies)}</span></div>` : ''}
-  <div class="total"><div><span>Treats</span><span>${gbp(s.treats)}</span></div>${sendsOut(o) ? `<div><span>${o.fulfilment === 'post' ? 'Postage' : 'Delivery'}</span><span>${gbp(s.delivery)}</span></div>` : ''}<div class="big"><span>Order income</span><span>${gbp(s.income)}</span></div><div><span>Expenses on this order</span><span>${gbp(s.costs)}</span></div><div><span>Profit</span><span class="${s.profit < 0 ? 'neg' : ''}">${gbp(s.profit)}</span></div><div><span>Deposit received</span><span>${gbp(s.deposit)}</span></div><div class="big"><span>Payment outstanding</span><span>${gbp(s.outstanding)}</span></div></div>
+  <div class="total" id="payBox"><div><span>Treats</span><span>${gbp(s.treats)}</span></div>${sendsOut(o) ? `<div><span>${o.fulfilment === 'post' ? 'Postage' : 'Delivery'}</span><span>${gbp(s.delivery)}</span></div>` : ''}<div class="big"><span>Order income</span><span>${gbp(s.income)}</span></div><div><span>Expenses on this order</span><span>${gbp(s.costs)}</span></div>${costRows(o)}<div><span>Profit</span><span class="${s.profit < 0 ? 'neg' : ''}">${gbp(s.profit)}</span></div><div><span>Deposit received</span><span>${gbp(s.deposit)}</span></div><div class="big"><span>Payment outstanding</span><span>${gbp(s.outstanding)}</span></div></div>
+  ${o.balancePaid && o.status !== 'Cancelled' ? `<section class="card"><h3>Thank-you email</h3>${o.thanksSentAt ? `<span>Sent to ${esc(o.email)} on ${fmt(o.thanksSentAt)}.</span>` : o.email ? `<span class="hint">${isWeb(o) ? "Your thank-you email goes to them by itself when their website payment comes in." : "Your thank-you email goes to them by itself when you mark the order as paid."}</span><div class="row"><button id="thanksSend">Send thank-you email now</button></div>` : '<span class="hint">Add their email address (Edit order) to send a thank-you email.</span>'}</section>` : ''}
+  ${o.status !== 'Cancelled' && !o.example && reviewDay(o) ? `<section class="card"><h3>Google review request</h3><span class="hint">${o.reviewAskedAt ? `Sent to ${esc(o.email)} on ${fmt(o.reviewAskedAt)}.` : !o.email ? 'Add an email address to this order so it can be sent.' : `${o.status === 'Completed' ? 'Goes to them by itself on' : 'Once the order is marked as Completed, it goes to them by itself on'} ${fmt(reviewDay(o) >= today() ? reviewDay(o) : addDays(today(), 1))} (between 10am and 11am).`}</span></section>` : ''}
+  ${o.fulfilment === 'post' && o.status !== 'Cancelled' ? `<section class="card" id="trackCard"><h3>Tracking number</h3>${o.trackingSentAt ? `<span>Sent to ${esc(o.email)} on ${fmt(o.trackingSentAt)}: <b>${esc(o.trackingNumber)}</b>. <a href="${trackUrl(o.trackingNumber)}" target="_blank" rel="noopener">Track it</a></span><p class="hint">Need to change it? Type the new number below and send again.</p>` : `<p class="hint">Type the Royal Mail tracking number when you post it. Your customer gets an email with the number and a link to track it, and the order is marked as posted.</p>`}
+    <div class="row"><input type="text" id="trackNo" maxlength="40" placeholder="e.g. AB123456789GB" value="${esc(o.trackingSentAt ? '' : o.trackingNumber || '')}" style="flex:1 1 200px;text-transform:uppercase" autocomplete="off"><button class="primary" id="trackSend">${o.trackingSentAt ? 'Send new number' : 'Send tracking to customer'}</button></div>
+    <p class="err" id="trackErr" role="alert" hidden></p></section>` : ''}
+  ${s.outstanding && o.status !== 'Cancelled' ? `<section class="card"><h3>Payment reminder</h3>${o.email ? `<span class="hint">${o.reminderSentAt ? 'Last reminder sent on ' + fmt(o.reminderSentAt) + '. ' : ''}Sends ${esc(firstOf(o))} a friendly email saying you need full payment (${gbp(s.outstanding)}) to confirm the order.</span><div class="row"><button id="remindSend">${o.reminderSentAt ? 'Send another reminder' : 'Send payment reminder'}</button></div>` : '<span class="hint">Add their email address (Edit order) to send a payment reminder.</span>'}</section>` : ''}
   <div class="row">${s.outstanding ? `<button class="primary" id="paid">Mark balance as paid</button>` : o.balancePaid ? '<button id="unpaid">Undo balance paid</button>' : ''}<button id="edit">Edit order</button></div>
-  ${S.cal ? `<section class="card"><h3>Google Calendar</h3><span>${calEvents(o).length ? `This order's ${calEvents(o).map(x => ({make: 'make day', post: 'post day', hand: h.label === 'Deliver' ? 'delivery' : h.label.toLowerCase()})[x.key]).join(', ').replace(/, ([^,]*)$/, ' and $1')} ${calEvents(o).length > 1 ? 'are' : 'is'} in your Google Calendar, with reminders 5 days before and on the day. Changes you make here update it by themselves.` : o.example ? 'Example orders are not put in your calendar.' : o.status === 'Cancelled' ? 'Cancelled, so it has been taken out of your calendar.' : 'Add a make, post, delivery or collection date and it will go in your calendar.'}</span></section>`
+  ${S.cal ? `<section class="card"><h3>Google Calendar</h3><span>${calEvents(o).length ? `This order's ${calEvents(o).map(x => ({make: 'make day', post: 'post day', hand: h.label === 'Deliver' ? 'delivery' : h.label.toLowerCase()})[x.key]).join(', ').replace(/, ([^,]*)$/, ' and $1')} ${calEvents(o).length > 1 ? 'are' : 'is'} in your Google Calendar, with a reminder on the day. Changes you make here update it by themselves.` : o.example ? 'Example orders are not put in your calendar.' : o.status === 'Cancelled' ? 'Cancelled, so it has been taken out of your calendar.' : 'Add a make, post, delivery or collection date and it will go in your calendar.'}</span></section>`
   : `<section class="card"><h3>Add to Google Calendar</h3><div class="row">${cal.length ? cal.map(([l, u]) => `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${esc(l)}</a>`).join('') : '<span class="muted">Add dates to the order to use this.</span>'}</div><a href="#calendar" class="small">Put every order in your calendar automatically, with reminders</a></section>`}
   <section class="card detail">
     ${item('Email', o.email)}${item('Instagram', o.instagram)}${item('Phone', o.phone)}${item('Make on', fmt(o.makeDate))}${item('Post on', fmt(oldPostDate(o)))}${item(h.label === 'Post' ? 'Post on' : h.label === 'Deliver' ? 'Hand delivery' : h.label, [fmt(h.date), h.time].filter(Boolean).join(' at '))}
     ${item(o.fulfilment === 'post' ? 'Postal address' : 'Delivery address', sendsOut(o) && o.deliveryAddress)}${item('Delivery location', o.fulfilment === 'delivery' && o.deliveryLocation)}${o.trackingNumber ? `<div><h3>Tracking number</h3>${esc(o.trackingNumber)}<br><a class="small" href="https://www.royalmail.com/track-your-item#/tracking-results/${encodeURIComponent(o.trackingNumber.replace(/\s+/g, ''))}" target="_blank" rel="noopener">Track on Royal Mail</a></div>` : ''}
-    ${item('Dietary preference', o.dietary)}${item('Colour scheme', o.colourScheme)}${item('Packaging', o.windowBox ? 'No wrapping, just a windowed box' : [o.cellophane ? 'Wrapped in cellophane' : 'No cellophane', o.bow === 'with' ? 'with a ' + (o.bowColour || '') + ' bow' : o.bow === 'without' ? 'without a bow' : ''].filter(Boolean).join(', '))}
+    ${item("What's in it", o.productInfo)}${item('Dietary preference', o.dietary)}${item('Colour scheme', o.colourScheme)}${item('Packaging', o.fulfilment === 'post' ? ['Sealed in cellophane for posting', o.windowBox ? 'in a windowed box' : '', !o.windowBox && o.bow === 'with' ? 'with a ' + (o.bowColour || '') + ' bow' : ''].filter(Boolean).join(', ') : o.windowBox ? 'No wrapping, just a windowed box' : [o.cellophane ? 'Wrapped in cellophane' : 'No cellophane', o.bow === 'with' ? 'with a ' + (o.bowColour || '') + ' bow' : o.bow === 'without' ? 'without a bow' : ''].filter(Boolean).join(', '))}
     ${item('Deposit paid on', s.deposit ? fmt(o.depositDate) : '')}${item('Paid in full on', o.balancePaid ? fmt(o.balancePaidDate) : '')}${item('Balance due on', s.outstanding ? fmt(dueDate(o)) : '')}
     <div class="full" style="grid-column:1/-1"><h3>Theme, design and ideas</h3>${esc(o.details) || '<span class="muted">Nothing added.</span>'}</div>
-    ${(o.costs || []).length ? `<div style="grid-column:1/-1"><h3>Expenses on this order</h3>${o.costs.map(c => esc([c.type, c.item].filter(Boolean).join(' – ')) + ': ' + gbp(P(c.amount))).join('\n')}</div>` : ''}
+    ${allCosts(o).length ? `<div style="grid-column:1/-1"><h3>Expenses on this order</h3>${allCosts(o).map(c => esc([c.type, c.item].filter(Boolean).join(' – ')) + ': ' + gbp(P(c.amount))).join('\n')}</div>` : ''}
   </section>
   ${(o.images || []).length ? `<section class="card"><h3>Images</h3><div class="thumbs" id="orderImgs"></div></section>` : ''}
+  ${(() => { const en = orderEnq(o); return en ? `<section class="card"><h3>Photos from their enquiry (${en.files.length})</h3><div class="thumbs" id="orderEnqImgs"></div><p class="hint"><a href="#enquiry/${esc(en.id)}">Open their enquiry</a></p></section>` : ''; })()}
   <div class="row" id="delrow"><button class="danger" id="del">Delete order</button></div>`;
   const box = app.querySelector('#orderImgs');
+  const eBox = app.querySelector('#orderEnqImgs'), en = orderEnq(o);
+  if (eBox && en) { const fl = en.files, els = fl.map(f => { const w = document.createElement('div'); w.className = 'thumb'; if (/\.(pdf|svg)$/i.test(f.path)) { const a = document.createElement('a'); a.textContent = f.name || 'File'; a.target = '_blank'; a.rel = 'noopener'; w.append(a); eBox.append(w); return a; } const i = new Image(); i.alt = f.label || 'Customer photo'; i.onclick = () => i.src && lightbox(i.src); w.append(i); eBox.append(w); return i; });
+    TB.signedFrom(ENQ_BUCKET, fl.map(f => f.path)).then(m => fl.forEach((f, n) => { if (!m[f.path]) return; if (els[n].tagName === 'A') els[n].href = m[f.path]; else els[n].src = m[f.path]; })).catch(() => toast("Photos couldn't load. Check your connection.")); }
   if (box) { const shown = o.images.map(() => { const w = document.createElement('div'); w.className = 'thumb'; const i = new Image(); i.alt = 'Order image'; i.onclick = () => i.src && lightbox(i.src); w.append(i); box.append(w); return i; });
     signedUrls(o.images).then(m => o.images.forEach((p, n) => { if (m[p]) shown[n].src = m[p]; })).catch(() => toast("Images couldn't load. Check your connection.")); }
   const upd = async (patch, msg) => { try { await S.db.doc('orders/' + o.id).update({...patch, updatedAt: new Date().toISOString()}); toast(msg); calSync([S.orders.find(x => x.id === o.id)]); } catch (e) { toast("That didn't save. Check your connection and try again."); } };
-  app.querySelector('#st').onchange = e => upd({status: e.target.value, ...(e.target.value === 'Completed' ? {made: true, handedOver: true} : ['Confirmed', 'In progress'].includes(e.target.value) ? {handedOver: false} : {})}, 'Status changed to ' + e.target.value);
+  // An order can't be completed until it's paid: the outstanding balance has to be marked as paid first.
+  const notPaid = () => { if (!s.outstanding) return false;
+    const msg = `They haven't paid yet (${gbp(s.outstanding)} outstanding). Press "Mark balance as paid" once the money is in, then complete the order.`;
+    const er = app.querySelector('#doneErr'); if (er) { er.textContent = msg; er.hidden = false; } else toast(msg);
+    const pb = app.querySelector('#payBox'); if (pb) { pb.classList.remove('flash'); void pb.offsetWidth; pb.classList.add('flash'); (app.querySelector('#paid') || pb).scrollIntoView({block: 'center', behavior: 'smooth'}); }
+    return true; };
+  app.querySelector('#st').onchange = e => (e.target.value === 'Completed' && notPaid()) ? (e.target.value = o.status) : upd({status: e.target.value, ...(e.target.value === 'Completed' ? {made: true, handedOver: true} : ['Confirmed', 'In progress'].includes(e.target.value) ? {handedOver: false} : {})}, 'Status changed to ' + e.target.value);
   const hLabel = h.label === 'Post' ? 'posted' : h.label === 'Deliver' ? 'delivered' : 'collected';
   app.querySelector('#pMade')?.addEventListener('change', async ev => { const on = ev.target.checked;
     await upd({made: on, ...(on && ['Confirmed', 'In progress'].includes(o.status) ? {status: 'Ready'} : !on && o.status === 'Ready' ? {status: 'In progress'} : {})}, on ? 'Marked as made. The ' + (h.label === 'Post' ? 'post day' : h.label === 'Deliver' ? 'delivery' : 'collection') + ' is still on your list.' : 'Marked as not made yet'); viewOrder(); });
   app.querySelector('#pDone')?.addEventListener('change', async ev => { const on = ev.target.checked;
+    if (on && notPaid()) { ev.target.checked = false; return; }
     await upd(on ? {made: true, handedOver: true, status: 'Completed'} : {handedOver: false, status: o.made ? 'Ready' : 'In progress'}, on ? 'Marked as ' + hLabel + '. Order completed.' : 'Marked as not ' + hLabel + ' yet'); viewOrder(); });
-  app.querySelector('#paid')?.addEventListener('click', () => upd({balancePaid: true, balancePaidDate: today()}, 'Balance marked as paid'));
+  if (S.toPay) { S.toPay = false; const pb = app.querySelector('#payBox'); if (pb) { pb.classList.add('flash'); requestAnimationFrame(() => (app.querySelector('#paid') || pb).scrollIntoView({block: 'center'})); } }
+  app.querySelector('#paid')?.addEventListener('click', async () => { await upd({balancePaid: true, balancePaidDate: today()}, 'Balance marked as paid'); await sendThanks(S.orders.find(x => x.id === o.id)); viewOrder(); });
+  app.querySelector('#remindSend')?.addEventListener('click', async ev => { ev.target.disabled = true; await sendReminder(o); await load(); viewOrder(); });
+  app.querySelector('#thanksSend')?.addEventListener('click', async ev => { ev.target.disabled = true; await sendThanks(o, true); viewOrder(); });
+  app.querySelector('#trackSend')?.addEventListener('click', async ev => {
+    const no = app.querySelector('#trackNo').value.replace(/\s+/g, '').toUpperCase(), er = app.querySelector('#trackErr'), bad = m => { er.textContent = m; er.hidden = false; ev.target.disabled = false; };
+    er.hidden = true;
+    if (no.length < 8) return bad('Type the tracking number from your Royal Mail receipt.');
+    if (!o.email) return bad('This order has no email address. Press Edit order and add it first.');
+    if (!S.cal) return bad('Connect Google first (Calendar and email, at the bottom of the page), so the order book can send emails.');
+    ev.target.disabled = true; ev.target.textContent = 'Sending…';
+    try { await calPost(S.cal, {action: 'mail', to: o.email, subject: "Your Tina's Bespoke Treats order is on its way 📦", title: 'Your order is on its way', body: trackingText(o, no)}); }
+    catch (x) { ev.target.textContent = 'Send tracking to customer'; return bad("The email didn't send: " + x.message + '. Check your connection and try again.'); }
+    const done = s.outstanding ? {} : {made: true, handedOver: true, status: 'Completed'};
+    await upd({trackingNumber: no, trackingSentAt: today(), ...done}, 'Tracking number sent to ' + firstOf(o) + (s.outstanding ? '' : '. Order marked as posted.'));
+    viewOrder(); });
   app.querySelector('#unpaid')?.addEventListener('click', () => upd({balancePaid: false, balancePaidDate: ''}, 'Balance marked as unpaid'));
   app.querySelector('#edit').onclick = () => { location.hash = '#edit'; };
   app.querySelector('#del').onclick = () => { document.getElementById('delrow').innerHTML = `<span>Delete this order for good?</span><button class="danger" id="delyes">Yes, delete it</button><button id="delno">Keep it</button>`;
@@ -143,12 +258,40 @@ function viewOrder() {
 /* ---------- enquiries ---------- */
 // Enquiries from the website quote form, plus ones Tina adds herself from Instagram, WhatsApp, email or phone.
 const ENQ_BUCKET = 'enquiry-uploads', FROM_ENQ = 'tina-from-enquiry';
-const ENQ_STATUS = {new: 'New', quoted: 'Quoted', changed: 'Changed', confirmed: 'Confirmed', lost: 'Lost', past: 'Past'};
-const ENQ_OPEN = ['new', 'changed', 'quoted'];
+const ENQ_STATUS = {new: 'New', replied: 'Replied', quoted: 'Quoted', changed: 'Changed', confirmed: 'Confirmed', lost: 'Lost', past: 'Past'};
+const ENQ_OPEN = ['new', 'replied', 'changed', 'quoted'];
 const ENQ_SOURCES = {website: 'Website', jotform: 'Jotform', instagram: 'Instagram', whatsapp: 'WhatsApp', email: 'Email', phone: 'Phone', facebook: 'Facebook', 'in-person': 'In person', other: 'Other'};
 const ENQ_PRODUCTS = ['Custom biscuits', 'Branded biscuits', 'Edible logo or artwork biscuits', 'Edible image (photo) biscuits', 'Biscuit decorating activity box', 'Something else'];
-S.enquiries = []; S.enqFilter = 'Open'; S.enqQ = ''; S.enqOpen = null; S.enqMissing = false; S.enqQuoting = null; S.enqTyping = false;
-const enqSt = e => e.status && ENQ_STATUS[e.status] ? e.status : 'new';
+S.enquiries = []; S.enqFilter = 'Waiting'; S.enqQ = ''; S.enqOpen = null; S.enqMissing = false; S.enqQuoting = null; S.enqTyping = false;
+// "Replied" is worked out from your Gmail: you've emailed the customer since their enquiry came in.
+const enqSt = e => { const st = e.status && ENQ_STATUS[e.status] ? e.status : 'new'; return st === 'new' && (S.mailInfo[e.id] || {}).mine ? 'replied' : st; };
+// What's happened in Gmail since each enquiry: when you last emailed them, and when they last emailed you.
+S.mailInfo = (() => { try { return JSON.parse(localStorage.getItem('tina-enq-mail')) || {}; } catch (x) { return {}; } })();
+let mailCheckAt = 0, mailBusy = false;
+async function checkEnquiryMail() {
+  if (!S.cal || mailBusy || Date.now() - mailCheckAt < 120000) return;
+  mailBusy = true; mailCheckAt = Date.now();
+  try {
+    const list = S.enquiries.filter(e => e.email && ENQ_OPEN.includes(e.status && ENQ_STATUS[e.status] ? e.status : 'new') && Date.now() - new Date(e.created_at) < 60 * 86400000);
+    for (const e of list) {
+      try {
+        const d = await calPost(S.cal, {action: 'thread', email: e.email}), from = new Date(e.created_at).getTime() + 15 * 60000;
+        const msgs = (d.messages || []).filter(m => new Date(m.at).getTime() > from), mine = msgs.filter(m => m.mine).pop(), theirs = msgs.filter(m => !m.mine).pop();
+        S.mailInfo[e.id] = {mine: mine ? mine.at : '', theirs: theirs ? theirs.at : ''};
+      } catch (x) { /* try again next time */ }
+    }
+    try { localStorage.setItem('tina-enq-mail', JSON.stringify(S.mailInfo)); } catch (x) {}
+  } finally { mailBusy = false; }
+  navBadge(); if (route() === 'enquiries') viewEnquiries();
+}
+// One short line for the enquiry list: has the customer answered your email?
+function mailLine(e) {
+  const m = S.mailInfo[e.id]; if (!m || !m.mine) return '';
+  if (m.theirs && m.theirs > m.mine) return `<div class="small"><b class="good">✉ They replied ${ago(m.theirs)}</b>. Open it to read their email.</div>`;
+  const days = (Date.now() - new Date(m.mine)) / 86400000;
+  return days >= 2 ? `<div class="small"><b class="neg">✉ You emailed ${ago(m.mine)}, no answer yet.</b> It may be in their junk: send them a WhatsApp.</div>`
+    : `<div class="small muted">✉ You emailed ${ago(m.mine)}. Waiting for their answer.</div>`;
+}
 const ago = ts => { const d = Math.floor((Date.now() - new Date(ts)) / 86400000); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'; };
 const rawOf = e => e.raw || {};
 const firstName = e => (e.name || '').trim().split(/\s+/)[0] || 'there';
@@ -173,31 +316,150 @@ async function enqSave(id, patch, msg) {
 }
 function navBadge() {
   const a = document.querySelector('nav a[data-r="enquiries"]'); if (!a) return;
-  const n = S.enquiries.filter(e => enqSt(e) === 'new').length;
-  a.innerHTML = 'Enquiries' + (n ? ` <span class="nbadge" aria-label="${n} new">${n}</span>` : '');
+  const n = S.enquiries.filter(e => !enqDone(e)).length;
+  a.innerHTML = 'Enquiries' + (n ? ` <span class="nbadge" aria-label="${n} waiting">${n}</span>` : '');
+}
+
+// ---- Enquiries, kept simple: their form exactly as they sent it, your notes, and one button to make it an order ----
+const enqDone = e => !!e.order_id || ['confirmed', 'lost', 'past'].includes(e.status);
+// Tina presses "Replied" once she's emailed them back, so she knows it doesn't need looking at again until they answer.
+const enqReplied = e => e.status === 'replied';
+const HIDE_ROW = /accurate|consent|Agreed to allergy|postage notice/i;
+// The value of one answer on their form, by its label (after any changes you've made).
+const ansVal = (e, re) => { for (const g of e.answers || []) for (const x of g.rows || []) if (re.test(x[0])) return String(x[1] || '').trim(); return ''; };
+// "Sat 19 December 2026" (as the form writes dates) back to 2026-12-19.
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+function ansDate(v) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+  const m = String(v).match(/(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)\s+(\d{4})/i); if (!m) return '';
+  const mo = MONTHS.findIndex(x => x.startsWith(m[2].toLowerCase().slice(0, 3))); if (mo < 0) return '';
+  return m[3] + '-' + String(mo + 1).padStart(2, '0') + '-' + m[1].padStart(2, '0');
 }
 
 function viewEnquiries() {
   navBadge();
   if (S.enqMissing) { app.innerHTML = `${dataNote()}<h2>Enquiries</h2><div class="notice warn"><span>Enquiries can't be loaded yet. Check your connection and reload the page.</span></div>`; return; }
-  const q = S.enqQ.toLowerCase(), rank = e => ({new: 0, changed: 1, quoted: 2}[enqSt(e)] ?? 3);
+  if (!['Waiting', 'Done', 'All'].includes(S.enqFilter)) S.enqFilter = 'Waiting';
+  const q = S.enqQ.toLowerCase();
   const list = S.enquiries
-    .filter(e => S.enqFilter === 'All' || (S.enqFilter === 'Open' ? ENQ_OPEN.includes(enqSt(e)) : ENQ_STATUS[enqSt(e)] === S.enqFilter))
-    .filter(e => !q || [e.name, e.email, e.phone, e.product, e.event, e.notes, JSON.stringify(e.answers || '')].join(' ').toLowerCase().includes(q))
-    .sort((a, b) => rank(a) - rank(b) || (rank(a) < 3 ? (a.updated_at || a.created_at).localeCompare(b.updated_at || b.created_at) : b.created_at.localeCompare(a.created_at)));
-  const counts = Object.keys(ENQ_STATUS).map(k => [k, S.enquiries.filter(e => enqSt(e) === k).length]);
+    .filter(e => S.enqFilter === 'All' || (S.enqFilter === 'Waiting' ? !enqDone(e) : enqDone(e)))
+    .filter(e => !q || [e.name, e.email, e.phone, e.product, e.notes, enqRef(e), JSON.stringify(e.answers || '')].join(' ').toLowerCase().includes(q))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const waiting = S.enquiries.filter(e => !enqDone(e)).length;
   app.innerHTML = `${dataNote()}<div class="row between"><h2>Enquiries</h2><a class="btn" href="#enquiry-new">Quick add</a></div>
-  <p class="hint">Every enquiry in one place. Ones from your website arrive here by themselves. Use <b>Quick add</b> for Instagram, WhatsApp, email or phone enquiries.</p>
-  <div class="row"><input type="search" id="eq" aria-label="Search enquiries" placeholder="Search name, product, theme…" value="${esc(S.enqQ)}" style="flex:1 1 200px">
-  <select id="ef" aria-label="Show" style="flex:0 1 190px">${['Open', ...Object.values(ENQ_STATUS), 'All'].map(s => `<option ${s === S.enqFilter ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
-  <p class="muted small">${counts.filter(([, n]) => n).map(([k, n]) => `${n} ${ENQ_STATUS[k].toLowerCase()}`).join(' · ') || 'No enquiries yet.'}</p>
-  <div class="stack" id="elist">${list.length ? list.map(e => { const qs = e.quotes || [], last = qs[qs.length - 1], st = enqSt(e);
-    return `<button class="docket" data-enq="${esc(e.id)}">${dateTab(e.date_needed)}<div style="min-width:0"><strong>${esc(e.name || 'No name')}</strong> <span class="pill st-${st}">${ENQ_STATUS[st]}</span>
-      <div class="muted small">${esc(e.product || 'Product not given')} · ${esc(ENQ_SOURCES[e.source] || 'Website')} · ${st === 'new' ? '<b>waiting ' + ago(e.created_at).replace(' ago', '') + '</b>' : 'received ' + ago(e.created_at)}</div></div>
-      <div class="sum">${last ? `<strong>${gbp(P(last.price))}</strong><br><span class="muted small">quoted</span>` : '<span class="muted small">No quote yet</span>'}</div></button>`; }).join('')
-    : `<div class="empty">${S.enquiries.length ? 'No enquiries match. Try "All".' : 'No enquiries yet. They will appear here as soon as someone fills in your quote form, or press Quick add to add one from Instagram or WhatsApp.'}</div>`}</div>`;
+  <div class="row"><input type="search" id="eq" aria-label="Search enquiries" placeholder="Search name, reference, product…" value="${esc(S.enqQ)}" style="flex:1 1 200px">
+  <select id="ef" aria-label="Show" style="flex:0 1 190px">${['Waiting', 'Done', 'All'].map(s => `<option ${s === S.enqFilter ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+  <p class="muted small">${waiting ? waiting + ' waiting' : 'Nothing waiting.'}</p>
+  <div class="stack" id="elist">${list.length ? list.map(e => `<button class="docket" data-enq="${esc(e.id)}">${dateTab(e.date_needed)}<div style="min-width:0"><strong>${esc(e.name || 'No name')}</strong> ${e.order_id ? '<span class="pill done">Order made</span>' : enqDone(e) ? '<span class="pill">Done</span>' : enqReplied(e) ? '<span class="pill st-replied">Replied · waiting for order confirmation</span>' : '<span class="pill st-new">New</span>'}
+      <div class="muted small">${esc(e.product || 'Product not given')} · ${esc(enqRef(e))} · received ${ago(e.created_at)}</div></div></button>`).join('')
+    : `<div class="empty">${S.enquiries.length ? 'No enquiries here. Try "All".' : 'No enquiries yet. They appear here by themselves when someone fills in your quote form.'}</div>`}</div>`;
   const qi = app.querySelector('#eq'); qi.oninput = () => { S.enqQ = qi.value; const at = qi.selectionStart; viewEnquiries(); const n = app.querySelector('#eq'); n.focus(); n.setSelectionRange(at, at); };
   app.querySelector('#ef').onchange = ev => { S.enqFilter = ev.target.value; viewEnquiries(); };
+}
+
+// The agreed order and price, kept on the enquiry (in its quotes list) until it becomes an order.
+const enqConf = e => (e.quotes || []).filter(q => q && q.confirmed).pop() || {};
+function viewEnquiry() {
+  const e = S.enquiries.find(x => x.id === S.enqOpen);
+  if (!e) { if (S.enqLoaded) location.hash = '#enquiries'; else app.innerHTML = '<p class="muted">Loading the enquiry…</p>'; return; }
+  S.enqTyping = false;
+  const files = e.files || [], linkedOrder = e.order_id && S.orders.find(o => o.id === e.order_id);
+  const conf = enqConf(e);
+  const allergy = /^yes/i.test(ansVal(e, /^Allergies or dietary/i)) ? [ansVal(e, /^Allergy details/i), ansVal(e, /May contain/i) && "'May contain' okay: " + ansVal(e, /May contain/i)].filter(Boolean).join(' · ') || 'Yes' : '';
+  const groups = (e.answers || []).map((g, gi) => ({g, gi, rows: (g.rows || []).map((x, ri) => ({x, ri})).filter(({x}) => !HIDE_ROW.test(x[0]))})).filter(v => v.rows.length);
+  app.innerHTML = `<p><a href="#enquiries">&larr; All enquiries</a></p>
+  <h2>${esc(e.name || 'No name')}${refTag(enqRef(e))}</h2>
+  <p class="muted">${esc(ENQ_SOURCES[e.source] || 'Website')} enquiry, received ${fmt(e.created_at.slice(0, 10))}</p>
+  ${allergy ? `<div class="notice bad"><span class="allergy">Allergies: ${esc(allergy)}</span></div>` : ''}
+  <div class="row">${linkedOrder ? '<button class="primary big-btn" id="eOrderOpen">Open the order</button>' : '<button class="primary big-btn" id="eOrder">Turn into an order</button>'}</div>
+  <p class="err" id="eOrdErr" role="alert" hidden></p>
+  ${enqDone(e) ? '' : `<section class="card"><h3>Status</h3>${enqReplied(e)
+    ? '<p><span class="pill st-replied">Replied · waiting for order confirmation</span></p><p class="hint">You\'ve replied to them. <button type="button" class="link small" id="eNew">Change back to New</button></p>'
+    : '<p><span class="pill st-new">New</span></p><div class="row"><button type="button" class="big-btn" id="eReplied">Replied · waiting for order confirmation</button></div><p class="hint">Press this once you\'ve emailed them back.</p>'}</section>`}
+  <section class="card"><h3>The confirmed order</h3><p class="hint">Fill this in once you've agreed the order. "Turn into an order" uses it.</p>
+    <label class="lab" for="eConf" style="display:block;margin:10px 0 4px">What they're ordering</label><textarea id="eConf" rows="3" style="width:100%" placeholder="e.g. 24 pink and gold teddy bear biscuits, individually wrapped">${esc(conf.order || '')}</textarea>
+    <label class="lab" for="ePrice" style="display:block;margin:12px 0 4px">Price £ <span class="muted">(optional)</span></label><input id="ePrice" type="number" inputmode="decimal" min="0" step="0.01" placeholder="e.g. 45" value="${esc(conf.price || '')}" style="max-width:180px">
+    <span class="hint" id="eConfSaved"></span></section>
+  <section class="card"><h3>Their enquiry</h3><p class="hint">Tap any answer to change it.</p>
+    ${groups.map(({g, gi, rows}) => `<div class="ans-group"><h4>${esc(g.title === 'Check and send' ? 'Other details' : g.title)}</h4><dl>${rows.map(({x, ri}) => `<dt>${esc(x[0])}</dt><dd><button type="button" class="ansedit" data-g="${gi}" data-r="${ri}" title="Tap to change">${esc(x[1] || '—')}</button></dd>`).join('')}</dl></div>`).join('') || '<p class="muted">No details.</p>'}
+  </section>
+  ${files.length ? `<section class="card"><h3>Photos and files (${files.length})</h3><div class="thumbs" id="eImgs"></div></section>` : ''}
+  <section class="card"><h3>Your notes</h3><textarea id="eNotes" rows="5" placeholder="Type anything you need to remember">${esc(e.notes || '')}</textarea><span class="hint" id="eNoteSaved"></span></section>
+  <div class="row" id="edelrow"><button class="link small" id="eDel">Delete this enquiry</button></div>`;
+
+  const box = app.querySelector('#eImgs');
+  if (box) {
+    const els = files.map(f => { const w = document.createElement('div'); w.className = 'thumb'; if (/\.(pdf|svg)$/i.test(f.path)) { const a = document.createElement('a'); a.textContent = f.name || 'File'; a.target = '_blank'; a.rel = 'noopener'; w.append(a); box.append(w); return a; } const i = new Image(); i.alt = f.label || 'Customer photo'; i.onclick = () => i.src && lightbox(i.src); w.append(i); box.append(w); return i; });
+    TB.signedFrom(ENQ_BUCKET, files.map(f => f.path)).then(m => files.forEach((f, n) => { if (!m[f.path]) return; if (els[n].tagName === 'A') els[n].href = m[f.path]; else els[n].src = m[f.path]; })).catch(() => toast("Photos couldn't load. Check your connection."));
+  }
+
+  // Tap an answer to change it. It saves when you press Save (or Enter).
+  app.querySelectorAll('.ansedit').forEach(b => b.onclick = () => {
+    const gi = +b.dataset.g, ri = +b.dataset.r, row = e.answers[gi].rows[ri], dd = b.parentElement;
+    S.enqTyping = true;
+    dd.innerHTML = `<textarea rows="${Math.min(6, Math.max(1, Math.ceil(String(row[1] || '').length / 40)))}" aria-label="${esc(row[0])}">${esc(row[1] || '')}</textarea><div class="row"><button type="button" class="primary">Save</button><button type="button">Cancel</button></div>`;
+    const ta = dd.querySelector('textarea'), [ok, no] = dd.querySelectorAll('button'); ta.focus();
+    const save = async () => {
+      const v = ta.value.trim(); if (v === String(row[1] || '').trim()) return viewEnquiry();
+      const answers = JSON.parse(JSON.stringify(e.answers)); answers[gi].rows[ri] = [row[0], v];
+      const patch = {answers}, L = row[0];
+      if (L === 'Name') patch.name = v; else if (L === 'Email') patch.email = v || null; else if (L === 'Phone') patch.phone = v || null;
+      else if (L === 'Date needed') patch.date_needed = ansDate(v) || null; else if (L === 'Product') patch.product = v;
+      if (await enqSave(e.id, patch, 'Changed')) viewEnquiry();
+    };
+    ok.onclick = save; no.onclick = viewEnquiry;
+    ta.onkeydown = ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); save(); } if (ev.key === 'Escape') viewEnquiry(); };
+  });
+
+  const confEl = app.querySelector('#eConf'), priceEl = app.querySelector('#ePrice'); let confTimer;
+  const saveConf = async () => { clearTimeout(confTimer); const c = {confirmed: true, order: confEl.value.trim(), price: priceEl.value === '' ? '' : String(+priceEl.value)};
+    const old = enqConf(e); if ((old.order || '') === c.order && String(old.price || '') === c.price) return;
+    if (await enqSave(e.id, {quotes: [...(e.quotes || []).filter(q => !(q && q.confirmed)), c]})) { const s = app.querySelector('#eConfSaved'); if (s) s.textContent = 'Saved'; } };
+  [confEl, priceEl].forEach(el => { el.oninput = () => { S.enqTyping = true; const s = app.querySelector('#eConfSaved'); if (s) s.textContent = ''; clearTimeout(confTimer); confTimer = setTimeout(saveConf, 1000); }; el.onchange = saveConf; });
+  const notes = app.querySelector('#eNotes'); let noteTimer;
+  const saveNotes = async () => { clearTimeout(noteTimer); if (await enqSave(e.id, {notes: notes.value})) { const s = app.querySelector('#eNoteSaved'); if (s) s.textContent = 'Notes saved'; } };
+  notes.oninput = () => { S.enqTyping = true; const s = app.querySelector('#eNoteSaved'); if (s) s.textContent = ''; clearTimeout(noteTimer); noteTimer = setTimeout(saveNotes, 1000); };
+  notes.onchange = saveNotes;
+
+  app.querySelector('#eReplied')?.addEventListener('click', async () => { if (await enqSave(e.id, {status: 'replied'}, 'Marked as replied')) viewEnquiry(); });
+  app.querySelector('#eNew')?.addEventListener('click', async () => { if (await enqSave(e.id, {status: 'new'}, 'Changed back to New')) viewEnquiry(); });
+  app.querySelector('#eOrderOpen')?.addEventListener('click', () => { S.open = e.order_id; location.hash = '#order'; });
+  // Turn into an order: everything on their form goes straight into a new order, with the same reference. Nothing to retype.
+  app.querySelector('#eOrder')?.addEventListener('click', async ev => {
+    const btn = ev.target, err = app.querySelector('#eOrdErr');
+    if (!S.db || S.failed) { err.textContent = "This can't save right now. Check your connection and try again."; err.hidden = false; return; }
+    btn.disabled = true; btn.textContent = 'Making the order…'; err.hidden = true;
+    const a = re => ansVal(e, re), r = rawOf(e);
+    const how = a(/^How they'll receive it/i).toLowerCase();
+    const ful = /collect/.test(how) ? 'collection' : /post/.test(how) ? 'post' : /deliver/.test(how) ? 'delivery' : ({collect: 'collection', post: 'post', deliver: 'delivery'}[r.receive] || '');
+    const product = a(/^Product$/i) || e.product || '', qty = a(/^Quantity$/i) || enqQty(e);
+    const wrapped = a(/^Individually wrapped/i);
+    const lines = (e.answers || []).map(g => (g.rows || []).filter(x => !HIDE_ROW.test(x[0]) && !/^(Name|Email|Phone)$/.test(x[0])).map(x => x[0] + ': ' + x[1]).join('\n')).filter(Boolean).join('\n');
+    await saveConf(); const c = enqConf(e), agreed = (c.order || '').trim();
+    const now = new Date().toISOString(), id = crypto.randomUUID();
+    const order = {
+      customerName: a(/^Name$/) || e.name || 'Customer', email: a(/^Email$/) || e.email || '', phone: a(/^Phone$/) || e.phone || '', instagram: a(/^Instagram$/i),
+      eventDate: ansDate(a(/^Date needed/i)) || e.date_needed || '',
+      product: agreed ? agreed.split('\n')[0].slice(0, 90) : (qty && product ? qty + ' × ' + product : product), biscuits: true, biscuitQty: qty, price: c.price || '',
+      details: agreed ? agreed + '\n\n(From enquiry ' + enqRef(e) + '. Their full form' + (files.length ? ' and photos are' : ' is') + ' on the enquiry.)' : ['From enquiry ' + enqRef(e) + (files.length ? ' (their photos are on the enquiry)' : '') + '.', lines, e.notes ? 'My notes: ' + e.notes : ''].filter(Boolean).join('\n'),
+      colourScheme: a(/^(Colours|Preferred icing colours)$/i), allergies: allergy,
+      cellophane: /^yes/i.test(wrapped), windowBox: /^no/i.test(wrapped),
+      fulfilment: ful, deliveryFee: '', deliveryAddress: ful === 'post' || ful === 'delivery' ? [a(/^Address line 1/i), a(/^Address line 2/i), a(/^Town or city/i), a(/^Postcode/i).toUpperCase()].filter(Boolean).join(', ') : '',
+      deliveryDate: ful === 'delivery' ? ansDate(a(/^Delivery date/i)) : '', collectionDate: ful === 'collection' ? ansDate(a(/^Collection date/i)) : '',
+      collectionTime: ful === 'collection' ? a(/^Collection time/i) : '', enquiryId: e.id, enquiryRef: enqRef(e),
+      images: [], status: 'Confirmed', createdAt: now, updatedAt: now};
+    try {
+      await TB.put('orders', id, order);
+      await enqSave(e.id, {order_id: id, status: 'confirmed'});
+      await load(); S.open = id; location.hash = '#order';
+      toast('Order made. Press Edit to add the price.');
+      calSync(S.orders.filter(o => o.id === id));
+    } catch (x) { btn.disabled = false; btn.textContent = 'Turn into an order'; err.textContent = "The order wasn't made. Check your connection and try again."; err.hidden = false; }
+  });
+
+  app.querySelector('#eDel').onclick = () => { app.querySelector('#edelrow').innerHTML = `<span>Delete this enquiry and its photos for good?</span><button class="danger" id="edelyes">Yes, delete it</button><button id="edelno">Keep it</button>`;
+    app.querySelector('#edelno').onclick = viewEnquiry;
+    app.querySelector('#edelyes').onclick = async () => { try { await TB.del('enquiries', e.id); TB.removeFrom(ENQ_BUCKET, files.map(f => f.path)).catch(() => {}); S.enquiries = S.enquiries.filter(x => x.id !== e.id); location.hash = '#enquiries'; toast('Enquiry deleted'); } catch (x) { toast("That didn't delete. Try again."); } }; };
 }
 
 function enqMessage(e) {
@@ -207,236 +469,6 @@ function enqMessage(e) {
   return `Hi ${firstName(e)},\n\nThank you for your enquiry${when}! Here is your personalised quote:\n\n${q.includes}\n\nTotal: ${gbp(P(q.price))}${P(q.delivery) ? ' (including ' + gbp(P(q.delivery)) + ' delivery)' : ''}${q.note ? '\n\n' + q.note : ''}\n\nFull payment of ${gbp(P(q.price))} confirms your order and secures your date.${S.payImage ? ' My payment details are in the picture attached.' : ''} Just let me know if you'd like to go ahead, or if you'd like to change anything and I'll update your quote.${sign}`;
 }
 const waNumber = p => { let d = String(p || '').replace(/[^\d+]/g, ''); if (d.startsWith('+')) d = d.slice(1); else if (d.startsWith('00')) d = d.slice(2); else if (d.startsWith('0')) d = '44' + d.slice(1); return d.length >= 10 ? d : ''; };
-
-function viewEnquiry() {
-  const e = S.enquiries.find(x => x.id === S.enqOpen);
-  if (!e) { if (S.enqLoaded) location.hash = '#enquiries'; else app.innerHTML = '<p class="muted">Loading the enquiry…</p>'; return; }
-  S.enqTyping = false;
-  const r = rawOf(e), qs = e.quotes || [], st = enqSt(e), files = e.files || [];
-  const dKey = ENQ_DRAFT + e.id, fresh = enqMessage(e);
-  let draft = getDraft(dKey) || {};
-  if (draft.msg != null && draft.msg === draft.base && draft.base !== fresh) { draft.msg = null; draft.base = null; }
-  const draftStale = draft.msg != null && draft.base !== fresh;
-  const wq = (e.working_quote && typeof e.working_quote === 'object') ? e.working_quote : {};
-  const allergy = r.allergy === 'yes' ? [r.allergyDetails, r.mayContain].filter(Boolean).join(' · ') : '';
-  const insta = (e.answers || []).flatMap(g => g.rows || []).find(x => x[0] === 'Instagram');
-  const linkedOrder = e.order_id && S.orders.find(o => o.id === e.order_id);
-  app.innerHTML = `<p><a href="#enquiries">&larr; All enquiries</a></p>
-  <div class="row between"><div><h2>${esc(e.name || 'No name')}</h2><span class="muted">${esc(e.product || 'Product not given')}${e.date_needed ? ' for ' + fmt(e.date_needed) : ''} · ${esc(ENQ_SOURCES[e.source] || 'Website')}, received ${fmt(e.created_at.slice(0, 10))}</span></div>
-  <div class="row"><label class="lab" for="est">Status</label><select id="est" style="width:auto">${Object.entries(ENQ_STATUS).map(([k, v]) => `<option value="${k}" ${k === st ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
-  ${allergy ? `<div class="notice bad"><span class="allergy">Allergies: ${esc(allergy)}</span></div>` : ''}
-  <section class="card detail">
-    ${e.email ? `<div><h3>Email</h3><a href="mailto:${esc(e.email)}">${esc(e.email)}</a></div>` : ''}${e.phone ? `<div><h3>Phone</h3><a href="tel:${esc(e.phone.replace(/\s+/g, ''))}">${esc(e.phone)}</a></div>` : ''}${insta ? `<div><h3>Instagram</h3>${esc(insta[1])}</div>` : ''}
-    ${e.event ? `<div><h3>Event</h3>${esc(e.event)}</div>` : ''}${e.budget ? `<div><h3>Budget</h3>${esc(e.budget)}</div>` : ''}${enqQty(e) ? `<div><h3>Quantity asked for</h3>${esc(enqQty(e))}</div>` : ''}
-  </section>
-
-  <section class="card"><h3>Quotes</h3>
-    ${qs.length ? `<div class="stack">${qs.map((q, i) => `<div class="quote ${q.accepted ? 'ok' : ''}"><div class="row between"><b>${fmt(q.date)} · ${gbp(P(q.price))}</b>${q.accepted ? '<span class="pill done">Accepted</span>' : `<button class="link" data-acc="${i}">Customer accepted this</button>`}</div><div>${esc(q.includes)}</div>${P(q.delivery) ? `<div class="muted small">Includes ${gbp(P(q.delivery))} delivery</div>` : ''}${q.note ? `<div class="muted small">${esc(q.note)}</div>` : ''}<button class="link small" data-delq="${i}">Remove</button></div>`).join('')}</div>`
-      : '<p class="muted">No quote yet. Work one out with Price it, or type one in below.</p>'}
-    <div class="row"><button class="primary" id="ePrice">Work out a price with Price it</button></div>
-    <div class="workq"><h4>Your working quote</h4><p class="hint">Only you can see this. It saves as you type, so you can keep changing it as ${esc(firstName(e))} changes the order. When it's final, press <b>Save quote</b>.</p><form id="qf" class="grid" novalidate>
-      ${moneyInput('qPrice', '', 'Total price')}${moneyInput('qDel', '', 'Of which delivery', 'Leave blank if collection')}
-      <div class="f" style="grid-column:1/-1"><label for="qInc">What's included</label><textarea id="qInc" rows="3" placeholder="e.g. 30 hand-piped biscuits, individually wrapped with gold bows, collection">${esc(wq.qInc ?? draft.qInc ?? (enqQty(e) ? enqQty(e) + ' × ' + (e.product || 'biscuits').toLowerCase() : ''))}</textarea></div>
-      <div class="f" style="grid-column:1/-1"><label for="qNote">Note to the customer (optional)</label><input id="qNote" placeholder="e.g. A simpler design would bring this down to £70"></div>
-      <p class="err" id="qErr" role="alert" hidden></p><div><button class="primary" type="submit">Save quote</button> <span class="hint" id="qSaved"></span></div></form></div>
-    ${qs.length && !linkedOrder ? '<div class="row"><button type="button" class="primary" id="qToOrder">Turn the ' + (qs.some(x => x.accepted) ? 'accepted' : 'latest') + ' quote into an order</button></div>' : ''}
-  </section>
-
-  <section class="card"><div class="row between"><h3>Conversation with ${esc(firstName(e))}</h3>${e.email && S.cal ? '<button type="button" class="link small" id="cvRefresh">Check for new emails</button>' : ''}</div>
-    <div class="convo" id="convo"></div><p class="hint" id="cvNote"></p>
-    <details class="howto" id="cvAddBox"><summary>Add a message from WhatsApp, Instagram or a call</summary><div class="stack" style="margin-top:8px">
-      <div class="row"><select id="cvWho" aria-label="Who sent it" style="width:auto"><option value="them">From ${esc(firstName(e))}</option><option value="me">From me</option></select>
-      <select id="cvCh" aria-label="Where" style="width:auto"><option>WhatsApp</option><option>Instagram</option><option>Phone call</option><option>Text message</option><option>Other</option></select></div>
-      <textarea id="cvText" rows="3" placeholder="Paste or type the message"></textarea><div><button type="button" id="cvAdd">Add to conversation</button></div></div></details>
-  </section>
-
-  <section class="card"><h3>Reply to ${esc(firstName(e))}</h3>
-    <p class="hint">Check the message and change anything you like. What you type is kept, even if you leave this page.</p>
-    ${draftStale ? `<div class="notice warn"><span>Your quote has changed since you started typing this message.</span><button type="button" id="eFresh">Use the new quote message</button></div>` : ''}
-    ${e.email ? `<div class="f"><label for="eSubj">Subject</label><input type="text" id="eSubj" value="${esc(draft.subject || "Your quote from Tina's Bespoke Treats")}"><span class="hint">If ${esc(firstName(e))} has emailed you before, your reply follows on in the same email chain, so this subject is only used when you're emailing them first.</span></div>` : ''}
-    <textarea id="eMsg" rows="11" aria-label="Message to the customer">${esc(draft.msg ?? enqMessage(e))}</textarea>
-    <span class="hint" id="eDrafted">${draft.msg != null ? 'Your message is saved on this device.' : ''}</span>
-    ${e.email ? `<div class="stack" style="gap:6px"><h3>Pictures sent with this email</h3>
-      ${S.payImage ? `<label class="row" style="align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="mailPay"> Include my payment details picture</label>` : ''}
-      <div class="thumbs" id="mailPics"></div>
-      <p class="hint" id="mailPicHint"></p>
-      <div class="row"><label class="btn" for="mailPick" tabindex="0" id="mailAdd">Add pictures</label><input type="file" id="mailPick" accept="image/*" multiple hidden></div></div>
-    <div class="row"><button class="primary big-btn" id="eSend">Send email to ${esc(e.email)}</button></div><p class="err" id="eSendErr" role="alert" hidden></p>` : `<p class="hint">There's no email address for ${esc(firstName(e))}, so this can't be sent from the order book. Add their email to send it from here.</p>`}
-    <div class="row">${waNumber(e.phone) ? '<button id="eWa">Send on WhatsApp</button>' : ''}<button id="eCopy">Copy for Instagram</button></div>
-    <div class="paybox"><h3>Payment details picture</h3>
-      ${S.payImage ? `<div class="row" style="align-items:center"><div class="thumb" style="width:88px"><img id="payImg" alt="Your payment details"></div>
-        <div class="stack" style="gap:6px;flex:1"><span class="hint">Not sent by itself. Tick "Include my payment details picture" above when you want to send it.</span>
-        <div class="row"><label class="link small" for="payPick" tabindex="0">Change picture</label></div></div></div>`
-      : `<p class="hint">Add the picture with your bank details once. You choose when to send it with an email.</p><label class="btn" for="payPick" tabindex="0">Add payment details picture</label>`}
-      <input type="file" id="payPick" accept="image/*" hidden>
-    </div>
-  </section>
-
-  <div class="row">${linkedOrder ? `<button class="primary big-btn" id="eOrderOpen">Open the order</button>` : `<button class="primary big-btn" id="eOrder">Turn into an order</button>`}</div>
-
-  <section class="card"><h3>What they asked for</h3>${(e.answers || []).map(g => `<div class="ans-group"><h4>${esc(g.title === 'Check and send' ? 'Other details' : g.title)}</h4><dl>${(g.rows || []).filter(x => !/accurate|consent|Agreed to allergy|postage notice/i.test(x[0])).map(x => `<dt>${esc(x[0])}</dt><dd>${esc(x[1]).replace(/https:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${/\.(jpe?g|png|gif|webp|heic)$/i.test(u) ? 'View photo' : 'Open link'}</a>`)}</dd>`).join('')}</dl></div>`).join('') || '<p class="muted">No details.</p>'}</section>
-  ${files.length ? `<section class="card"><h3>Photos and files (${files.length})</h3><div class="thumbs" id="eImgs"></div></section>` : ''}
-  <section class="card"><h3>Your notes</h3><textarea id="eNotes" rows="4" placeholder="Anything to remember, e.g. called her on Tuesday, she'll confirm by Friday">${esc(draft.notes ?? e.notes ?? '')}</textarea><span class="hint" id="eNoteSaved"></span></section>
-  <div class="row" id="edelrow"><button class="danger" id="eDel">Delete enquiry</button></div>`;
-
-  const box = app.querySelector('#eImgs');
-  if (box) {
-    const els = files.map(f => { const w = document.createElement('div'); w.className = 'thumb'; if (/\.(pdf|svg)$/i.test(f.path)) { const a = document.createElement('a'); a.textContent = f.name || 'File'; a.target = '_blank'; a.rel = 'noopener'; w.append(a); box.append(w); return a; } const i = new Image(); i.alt = f.label || 'Customer photo'; i.onclick = () => i.src && lightbox(i.src); w.append(i); box.append(w); return i; });
-    TB.signedFrom(ENQ_BUCKET, files.map(f => f.path)).then(m => files.forEach((f, n) => { if (!m[f.path]) return; if (els[n].tagName === 'A') els[n].href = m[f.path]; else els[n].src = m[f.path]; })).catch(() => toast("Photos couldn't load. Check your connection."));
-  }
-  ['qPrice', 'qDel', 'qNote'].forEach(k => { const el = app.querySelector('#' + k); const v = wq[k] ?? draft[k]; if (el && v != null) el.value = v; });
-  let wqTimer;
-  app.querySelectorAll('#qf input, #qf textarea').forEach(el => el.addEventListener('input', () => {
-    clearTimeout(wqTimer); const s = app.querySelector('#qSaved'); if (s) s.textContent = '';
-    if (!('working_quote' in e)) { if (s) s.textContent = 'Kept on this device'; return; }
-    wqTimer = setTimeout(async () => { const v = k => app.querySelector('#' + k)?.value; if (!app.querySelector('#qf')) return;
-      const data = {qPrice: v('qPrice'), qDel: v('qDel'), qInc: v('qInc'), qNote: v('qNote')};
-      try { await TB.patchRow('enquiries', e.id, {working_quote: data}); e.working_quote = data; const t = app.querySelector('#qSaved'); if (t) t.textContent = 'Working quote saved'; } catch (x) { const t = app.querySelector('#qSaved'); if (t) t.textContent = 'Kept on this device'; } }, 1000);
-  }));
-  app.querySelector('#qToOrder')?.addEventListener('click', () => app.querySelector('#eOrder')?.click());
-  const keepDraft = () => {
-    const v = k => app.querySelector('#' + k)?.value;
-    const msgNow = v('eMsg'), d = {msg: msgNow === fresh && !draft.msg ? null : msgNow, base: draft.msg != null && msgNow !== fresh ? (draft.base ?? fresh) : fresh, subject: v('eSubj'), notes: v('eNotes'), qPrice: v('qPrice'), qDel: v('qDel'), qInc: v('qInc'), qNote: v('qNote')};
-    draft = d; const ok = putDraft(dKey, d); const h = app.querySelector('#eDrafted'); if (h && ok) h.textContent = 'Your message is saved on this device.';
-  };
-  let noteTimer;
-  app.querySelectorAll('#qf input, #qf textarea, #eMsg, #eNotes, #eSubj').forEach(el => el.addEventListener('input', () => { S.enqTyping = true; keepDraft(); }));
-  app.querySelector('#eNotes').addEventListener('input', () => { clearTimeout(noteTimer); noteTimer = setTimeout(async () => { const n = app.querySelector('#eNotes'); if (n && await enqSave(e.id, {notes: n.value})) { const s = app.querySelector('#eNoteSaved'); if (s) s.textContent = 'Notes saved'; } }, 1200); });
-  app.querySelector('#eFresh')?.addEventListener('click', () => { app.querySelector('#eMsg').value = fresh; draft.msg = null; draft.base = fresh; putDraft(dKey, {...draft, msg: null, base: fresh}); app.querySelector('#eFresh').closest('.notice').remove(); toast('Message updated with the new quote'); });
-  const log = Array.isArray(e.messages) ? e.messages : [], hasLog = 'messages' in e;
-  let mail = null, mailState = e.email ? (S.cal ? 'loading' : 'off') : 'none';
-  const drawConvo = () => {
-    const box = app.querySelector('#convo'); if (!box || !box.isConnected) return;
-    const items = [{at: e.created_at, mine: false, channel: ENQ_SOURCES[e.source] || 'Website', text: 'Sent an enquiry' + (e.product ? ' for ' + e.product.toLowerCase() : '') + (e.date_needed ? ', needed for ' + fmt(e.date_needed) : '') + '.', sys: true},
-      ...log, ...(mail || []).map(x => ({...x, channel: 'Email'}))].sort((x, y) => String(x.at).localeCompare(String(y.at)));
-    box.innerHTML = items.map(x => `<div class="msg ${x.mine ? 'me' : ''} ${x.sys ? 'sys' : ''}"><small>${x.mine ? 'You' : esc(firstName(e))} · ${esc(x.channel || '')} · ${new Date(x.at).toLocaleString('en-GB', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'})}${x.files ? ' · ' + x.files + ' attachment' + (x.files > 1 ? 's' : '') : ''}</small><div class="body">${esc(x.text || x.subject || '')}</div>${(x.pics || []).length ? '<div class="mpics">' + x.pics.map(p => `<a class="mpic" href="#" data-m="${esc(x.id)}" data-i="${p.i}" title="${esc(p.name)}"><span>Loading picture…</span></a>`).join('') + '</div>' : ''}</div>`).join('');
-    box.scrollTop = box.scrollHeight;
-    showPics(box);
-    app.querySelector('#cvNote').innerHTML = mailState === 'loading' ? 'Loading emails from your Gmail…' : mailState === 'old' ? 'To see emails here, your Google connection needs a quick update. Press <b>Calendar and email</b> at the bottom of the page.' : mailState === 'off' ? 'Connect Google (<b>Calendar and email</b> at the bottom of the page) to see your emails with ' + esc(firstName(e)) + ' here.' : mailState === 'fail' ? "Your emails couldn't load. Press Check for new emails to try again." : !hasLog ? 'To keep WhatsApp and Instagram messages here, run the one-line Supabase update.' : '';
-  };
-  // Pictures customers send by email: fetched one by one from Gmail and kept while this page is open.
-  const showPics = box => box.querySelectorAll('.mpic').forEach(async el => {
-    const k = el.dataset.m + '/' + el.dataset.i;
-    try {
-      if (!PICS.has(k)) PICS.set(k, calPost(S.cal, {action: 'pic', id: el.dataset.m, i: +el.dataset.i}).then(d => {
-        if (!d.ok || !d.data) throw new Error('no picture');
-        const bin = atob(d.data), u8 = new Uint8Array(bin.length); for (let j = 0; j < bin.length; j++) u8[j] = bin.charCodeAt(j);
-        return URL.createObjectURL(new Blob([u8], {type: d.type || 'image/jpeg'}));
-      }));
-      const url = await PICS.get(k); if (!el.isConnected) return;
-      el.href = url; el.target = '_blank'; el.rel = 'noopener'; el.innerHTML = '<img src="' + url + '" alt="Picture from ' + esc(firstName(e)) + '">';
-    } catch (x) { PICS.delete(k); el.innerHTML = "<span>Picture couldn't load</span>"; el.removeAttribute('href'); }
-  });
-  const loadMail = async () => { if (!e.email || !S.cal) return drawConvo(); mailState = 'loading'; drawConvo();
-    try { const d = await calPost(S.cal, {action: 'thread', email: e.email}); if (!Array.isArray(d.messages)) mailState = 'old'; else { mail = d.messages; mailState = 'ok'; } }
-    catch (x) { mailState = x.message === 'wrong secret' ? 'old' : 'fail'; }
-    drawConvo(); };
-  loadMail();
-  const addLog = async item => { if (!hasLog) { drawConvo(); return false; } log.push({at: new Date().toISOString(), ...item}); if (await enqSave(e.id, {messages: log})) { drawConvo(); return true; } log.pop(); return false; };
-  app.querySelector('#cvRefresh')?.addEventListener('click', loadMail);
-  app.querySelector('#cvAdd').onclick = async () => { const t = app.querySelector('#cvText'); if (!t.value.trim()) return toast('Type or paste the message first.');
-    if (!hasLog) return toast("This can't be saved until the Supabase update is done.");
-    if (await addLog({mine: app.querySelector('#cvWho').value === 'me', channel: app.querySelector('#cvCh').value, text: t.value.trim()})) { t.value = ''; app.querySelector('#cvAddBox').open = false; toast('Added to the conversation'); } };
-  app.querySelector('#est').onchange = ev => enqSave(e.id, {status: ev.target.value}, 'Status changed to ' + ENQ_STATUS[ev.target.value]);
-  const notes = app.querySelector('#eNotes');
-  notes.onchange = async () => { if (await enqSave(e.id, {notes: notes.value})) { const s = app.querySelector('#eNoteSaved'); if (s) s.textContent = 'Notes saved'; } };
-  const saveQuotes = async (list, patch, msg) => { if (await enqSave(e.id, {quotes: list, ...patch}, msg)) viewEnquiry(); };
-  app.querySelectorAll('[data-acc]').forEach(b => b.onclick = () => saveQuotes(qs.map((q, i) => ({...q, accepted: i === +b.dataset.acc})), {status: 'confirmed'}, 'Marked as accepted'));
-  app.querySelectorAll('[data-delq]').forEach(b => b.onclick = () => saveQuotes(qs.filter((_, i) => i !== +b.dataset.delq), qs.length === 1 ? {status: 'new'} : {}, 'Quote removed'));
-  app.querySelector('#qf').onsubmit = ev => {
-    ev.preventDefault();
-    const price = app.querySelector('#qPrice').value, inc = app.querySelector('#qInc').value.trim(), err = app.querySelector('#qErr');
-    if (!(P(price) > 0)) { err.textContent = 'Add the total price.'; err.hidden = false; return; }
-    if (!inc) { err.textContent = "Add what's included."; err.hidden = false; return; }
-    saveQuotes([...qs, {date: today(), price: (P(price) / 100).toFixed(2), delivery: P(app.querySelector('#qDel').value) ? (P(app.querySelector('#qDel').value) / 100).toFixed(2) : '', includes: inc, note: app.querySelector('#qNote').value.trim(), qty: enqQty(e)}], {status: 'quoted'}, 'Quote saved. The reply message has been updated.');
-  };
-  app.querySelector('#ePrice').onclick = () => {
-    const style = ['logo', 'image'].includes(r.product) ? 'Logo / photo topper' : r.product === 'box' ? 'Simple fondant' : 'Hand-piped design';
-    S.pq = {...S.pq, lines: [{style, qty: enqQty(e), topper: style === 'Logo / photo topper' ? 'Toppers 12 x 7cm' : 'No toppers'}], wrapped: r.wrap === 'yes',
-      delivery: r.receive === 'deliver' ? 'Personal delivery' : r.receive === 'post' ? 'Royal Mail – small' : 'Collection', postcode: r.receive === 'deliver' ? (r.postcode || '') : '', miles: '', driveMins: '', congestion: false, shapes: '', customCutter: r.b_stamp === 'Yes'};
-    S.enqQuoting = e.id; location.hash = '#price';
-  };
-  const msg = () => app.querySelector('#eMsg').value;
-  const extra = [], picGrid = app.querySelector('#mailPics');
-  let payBlob = null;
-  let reading = 0;
-  const drawPics = () => {
-    if (!picGrid || !picGrid.isConnected) return;
-    picGrid.replaceChildren();
-    const withPay = !!(S.payImage && app.querySelector('#mailPay')?.checked);
-    if (withPay) { const w = document.createElement('div'); w.className = 'thumb'; const i = new Image(); i.alt = 'Payment details'; i.id = 'mailPayImg'; if (payBlob) i.src = URL.createObjectURL(payBlob); w.append(i); picGrid.append(w); }
-    extra.forEach(it => { const w = document.createElement('div'); w.className = 'thumb'; const i = new Image(); i.alt = 'Picture to send'; i.src = it.url; const x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Remove picture');
-      x.onclick = () => { URL.revokeObjectURL(it.url); extra.splice(extra.indexOf(it), 1); drawPics(); }; w.append(i, x); picGrid.append(w); });
-    const n = (withPay ? 1 : 0) + extra.length;
-    app.querySelector('#mailPicHint').textContent = n ? (withPay ? 'Your payment details picture will be sent.' : '') + (extra.length ? ' ' + extra.length + ' picture' + (extra.length > 1 ? 's' : '') + ' added.' : '') : 'No pictures will be sent.';
-    app.querySelector('#mailAdd').hidden = extra.length >= 5;
-  };
-  drawPics();
-  app.querySelector('#mailPay')?.addEventListener('change', async ev => {
-    if (ev.target.checked && !payBlob) { try { const m = await TB.signedFrom(ENQ_BUCKET, [S.payImage]); payBlob = await (await fetch(m[S.payImage])).blob(); } catch (x) {} }
-    drawPics();
-  });
-  app.querySelector('#mailPick')?.addEventListener('change', async ev => {
-    const fl = [...ev.target.files].slice(0, 5 - extra.length); ev.target.value = '';
-    reading++; const sb = app.querySelector('#eSend'); if (sb) sb.disabled = true; app.querySelector('#mailPicHint').textContent = 'Adding pictures…';
-    for (const f of fl) { try { const blob = await shrink(f); extra.push({blob, url: URL.createObjectURL(blob)}); } catch (x) { toast("One picture couldn't be read. Try a JPG or PNG."); } }
-    reading--; if (sb && !reading) sb.disabled = false;
-    drawPics();
-  });
-  const b64 = blob => new Promise((ok, no) => { const rd = new FileReader(); rd.onload = () => ok(String(rd.result).split(',')[1]); rd.onerror = no; rd.readAsDataURL(blob); });
-  app.querySelector('#eSend')?.addEventListener('click', async ev => {
-    const btn = ev.target, err = app.querySelector('#eSendErr'), fail = m => { err.textContent = m; err.hidden = false; btn.disabled = false; btn.textContent = 'Send email to ' + e.email; };
-    err.hidden = true;
-    if (!S.cal) return fail('Connect your Google account first: press Calendar and email at the bottom of the page, then try again.');
-    if (!msg().trim()) return fail('Write a message first.');
-    btn.disabled = true; btn.textContent = 'Sending…';
-    try {
-      const withPay = !!(S.payImage && app.querySelector('#mailPay')?.checked);
-      if (withPay && !payBlob) { const m = await TB.signedFrom(ENQ_BUCKET, [S.payImage]); payBlob = await (await fetch(m[S.payImage])).blob(); }
-      const attachments = [];
-      if (withPay && payBlob) attachments.push({name: "Tina's Bespoke Treats payment details.jpg", type: 'image/jpeg', data: await b64(payBlob)});
-      for (let i = 0; i < extra.length; i++) attachments.push({name: 'Picture ' + (i + 1) + '.jpg', type: 'image/jpeg', data: await b64(extra[i].blob)});
-      var d = await calPost(S.cal, {action: 'mail', to: e.email, subject: app.querySelector('#eSubj').value.trim() || "Your quote from Tina's Bespoke Treats", body: msg(), attachments});
-      if (!d.sent) { putDraft(MAIL_OK, null); return fail('Your Google connection needs a quick update before it can send emails. Press Calendar and email at the bottom of the page and follow the steps there.'); }
-    } catch (x) { return fail(x.message === 'wrong secret' ? 'Your Google connection needs updating. Press Calendar and email at the bottom of the page.' : "The email didn't send: " + x.message + '. Check your connection and try again. Your message is still here.'); }
-    putDraft(dKey, null);
-    S.enqTyping = false;
-    if (st === 'new' && qs.length) await enqSave(e.id, {status: 'quoted'});
-    toast(d.threaded ? 'Email sent to ' + e.email + ', in the same chain as their request' : 'Email sent to ' + e.email);
-    viewEnquiry();
-  });
-  app.querySelector('#eWa')?.addEventListener('click', () => { window.open('https://wa.me/' + waNumber(e.phone) + '?text=' + encodeURIComponent(msg()), '_blank', 'noopener'); addLog({mine: true, channel: 'WhatsApp', text: msg()}); putDraft(dKey, null); if (st === 'new' && qs.length) enqSave(e.id, {status: 'quoted'}); });
-  app.querySelector('#eCopy').onclick = async () => { addLog({mine: true, channel: 'Instagram', text: msg()}); putDraft(dKey, null); try { await navigator.clipboard.writeText(msg()); toast('Message copied and added to the conversation. Paste it into their Instagram messages.'); } catch (x) { const t = app.querySelector('#eMsg'); t.select(); toast('Select the message and copy it.'); } };
-  const payPick = app.querySelector('#payPick');
-  payPick.onchange = async () => {
-    const f = payPick.files[0]; if (!f) return;
-    try { const blob = await shrink(f), path = 'settings/payment-details-' + crypto.randomUUID() + '.jpg'; await TB.uploadTo(ENQ_BUCKET, path, blob);
-      const old = S.payImage; await TB.put('expenses', PAY_ID, {path}); S.payImage = path; if (old) TB.removeFrom(ENQ_BUCKET, [old]).catch(() => {}); toast('Payment details picture saved'); viewEnquiry(); }
-    catch (x) { toast("The picture didn't save. Check your connection and try again."); }
-  };
-  if (S.payImage) {
-    TB.signedFrom(ENQ_BUCKET, [S.payImage]).then(async m => { const u = m[S.payImage]; if (!u) return; app.querySelector('#payImg').src = u; payBlob = await (await fetch(u)).blob(); drawPics(); }).catch(() => {});
-    app.querySelector('#payImg').onclick = ev => ev.target.src && lightbox(ev.target.src);
-  }
-  app.querySelector('#eOrderOpen')?.addEventListener('click', () => { S.open = e.order_id; location.hash = '#order'; });
-  app.querySelector('#eOrder')?.addEventListener('click', () => {
-    const q = qs.filter(x => x.accepted).pop() || qs[qs.length - 1];
-    const ful = {collect: 'collection', post: 'post', deliver: 'delivery'}[r.receive] || '';
-    const deliveryFee = q && P(q.delivery) ? (P(q.delivery) / 100).toFixed(2) : '';
-    const d = {
-      customerName: e.name || '', email: e.email || '', phone: e.phone || '', instagram: insta ? insta[1] : '', eventDate: e.date_needed || '',
-      biscuits: true, biscuitQty: (q && q.qty) || enqQty(e), price: q ? ((P(q.price) - P(q.delivery)) / 100).toFixed(2) : '',
-      details: [e.product, q && 'Quote: ' + q.includes, r.c_theme && 'Theme: ' + r.c_theme, r.x_theme && 'Theme: ' + r.x_theme, r.c_persText && 'Personalisation: ' + r.c_persText, r.b_details, r.l_shape && 'Shape: ' + r.l_shape + (r.l_custom ? ' (' + r.l_custom + ')' : ''), r.i_shape && 'Shape: ' + r.i_shape, r.i_pipe && 'Piping: ' + r.i_pipe, r.bpackText && 'Packaging: ' + r.bpackText, r.c_more || r.l_more || r.i_more || r.x_more, r.extra].filter(Boolean).join('\n'),
-      colourScheme: r.c_colours || r.x_pref || '', allergies: allergy, cellophane: r.wrap === 'yes', windowBox: r.wrap === 'no', bow: r.wrap === 'yes' ? (r.bow === 'yes' ? 'with' : 'without') : '', bowColour: r.bowColour || '',
-      fulfilment: ful, deliveryFee, deliveryAddress: ful === 'post' || ful === 'delivery' ? enqAddress(r) : '',
-      deliveryDate: ful === 'delivery' ? (r.deliverDate || '') : '', collectionDate: ful === 'collection' ? (r.collectDate || '') : ''};
-    try { localStorage.setItem(DRAFT, JSON.stringify(d)); localStorage.setItem(FROM_ENQ, e.id); } catch (x) {}
-    location.hash = '#new-order'; toast('Customer and quote added. Check the details, then save the order.');
-  });
-  app.querySelector('#eDel').onclick = () => { app.querySelector('#edelrow').innerHTML = `<span>Delete this enquiry and its photos for good?</span><button class="danger" id="edelyes">Yes, delete it</button><button id="edelno">Keep it</button>`;
-    app.querySelector('#edelno').onclick = viewEnquiry;
-    app.querySelector('#edelyes').onclick = async () => { try { await TB.del('enquiries', e.id); TB.removeFrom(ENQ_BUCKET, files.map(f => f.path)).catch(() => {}); S.enquiries = S.enquiries.filter(x => x.id !== e.id); location.hash = '#enquiries'; toast('Enquiry deleted'); } catch (x) { toast("That didn't delete. Try again."); } }; };
-}
 
 function viewEnquiryNew() {
   const pics = [];
@@ -473,10 +505,11 @@ function viewEnquiryNew() {
 }
 
 
-/* price an order */
-S.pq = {lines: [{style: 'Logo / photo topper', qty: '', topper: 'Toppers 12 x 7cm'}], wrapped: false, delivery: 'Collection', shapes: '', customCutter: false, postcode: '', miles: '', driveMins: '', congestion: false, petrol: PRICING.car.petrol, mpg: PRICING.car.mpg};
+/* delivery price: what to charge for a hand delivery */
+S.pd = {postcode: '', miles: '', driveMins: '', extraMins: '', congestion: false, petrol: PRICING.car.petrol, mpg: PRICING.car.mpg};
+S.delFill = null;
 const CAR = 'tina-car';
-try { const c = JSON.parse(localStorage.getItem(CAR)) || {}; if (c.petrol > 0) S.pq.petrol = c.petrol; if (c.mpg > 0) S.pq.mpg = c.mpg; } catch (e) {}
+try { const c = JSON.parse(localStorage.getItem(CAR)) || {}; if (c.petrol > 0) S.pd.petrol = c.petrol; if (c.mpg > 0) S.pd.mpg = c.mpg; } catch (e) {}
 const homeAt = {};
 const PICS = new Map();
 async function postcodeAt(p) {
@@ -485,130 +518,100 @@ async function postcodeAt(p) {
   if (!r.ok) throw new Error('lookup');
   const d = (await r.json()).result; return {lat: d.latitude, lon: d.longitude, postcode: d.postcode};
 }
+// Find somewhere from a full postcode, the first half of one (e.g. E17), a town or area (e.g. Walthamstow), or an address with any of these in it.
+const FULL_PC = /\b([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})\b/i, OUT_PC = /\b([A-Z]{1,2}\d[A-Z\d]?)(?:\s*\d[A-Z]?)?\s*$|^\s*([A-Z]{1,2}\d[A-Z\d]?)\b/i;
+async function getJson(url) { const r = await fetch(url); if (r.status === 404) return null; if (!r.ok) throw new Error('lookup'); return (await r.json()).result; }
+async function placeAt(text) {
+  const t = text.trim(), full = t.match(FULL_PC);
+  if (full) { try { return {...await postcodeAt(full[1] + full[2]), exact: true}; } catch (e) { if (e.code !== 'nf') throw e; } }
+  const out = t.match(OUT_PC), oc = out && (out[1] || out[2]).toUpperCase();
+  if (oc) { const d = await getJson('https://api.postcodes.io/outcodes/' + encodeURIComponent(oc)); if (d && d.latitude) return {lat: d.latitude, lon: d.longitude, postcode: d.outcode, exact: false}; }
+  for (const part of [t, ...t.split(',').map(x => x.trim()).reverse()].filter(Boolean)) {
+    const list = await getJson('https://api.postcodes.io/places?limit=10&q=' + encodeURIComponent(part.replace(/[^\w\s'-]/g, ' ').trim()));
+    const ok = (list || []).filter(x => x.latitude), hit = ok.find(x => (x.name_1 || '').toLowerCase() === part.toLowerCase()) || ok[0];
+    if (hit) return {lat: hit.latitude, lon: hit.longitude, postcode: hit.name_1 + (hit.county_unitary || hit.district_borough ? ', ' + (hit.county_unitary || hit.district_borough) : ''), exact: false};
+  }
+  const e = new Error('not found'); e.code = 'nf'; throw e;
+}
 const mapsUrl = pc => 'https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=' + encodeURIComponent(PRICING.car.home) + '&destination=' + encodeURIComponent(PRICING.car.home) + '&waypoints=' + encodeURIComponent(pc);
-const TIER_NAMES = ['6–49', '50–99', '100–199', '200+'];
-function viewPrice() {
-  const q = S.pq, opt = (list, v) => list.map(x => `<option value="${esc(x)}" ${x === v ? 'selected' : ''}>${esc(x === 'Personal delivery' ? 'Personal delivery (from ' + gbp(PRICING.car.minCharge).replace('.00', '') + ')' : x)}</option>`).join('');
-  const styles = Object.keys(PRICING.styles), toppers = ['No toppers', ...Object.keys(PRICING.toppers)];
-  app.innerHTML = `<h2>Price an order</h2>
-  <p class="hint">Fill in the boxes below. The answer appears underneath — no maths needed.</p>
-  <form id="pf" novalidate>
-  <fieldset><legend>Biscuits</legend>
-    <div class="full lines" id="qlines"></div>
-    <div class="full"><button type="button" id="qadd">Add another style</button></div>
-  </fieldset>
-  <fieldset><legend>Extras</legend>
-    <label class="tick full"><input type="checkbox" id="qwrap" ${q.wrapped ? 'checked' : ''}>Individually wrapped with a bow (${gbp(PRICING.wrap)} each)</label>
-    <div class="f"><label for="qdel">Delivery</label><select id="qdel">${opt(Object.keys(PRICING.delivery), q.delivery)}</select></div>
-    <div id="qcar" class="full qcar" ${q.delivery === 'Personal delivery' ? '' : 'hidden'}>
-      <div class="f"><label for="qpc">Delivery postcode</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="qpc" autocomplete="off" autocapitalize="characters" placeholder="e.g. EN1 3PL" value="${esc(q.postcode)}" style="flex:1 1 auto"><button type="button" id="qfind">Work out miles</button></div></div>
-      <div class="f"><label for="qmiles">Miles there and back</label><input type="number" id="qmiles" min="0" step="0.1" inputmode="decimal" value="${esc(q.miles)}"><span class="hint" id="qmhint">From ${esc(PRICING.car.home)} to the customer and back. You can type your own miles.</span></div>
-      <div class="f"><label for="qmins">Minutes driving there</label><input type="number" id="qmins" min="0" step="1" inputmode="numeric" value="${esc(q.driveMins)}"><span class="hint">One way. The customer pays ${gbp(PRICING.car.perHour)} an hour for the drive there, plus ${PRICING.car.perMile}p a mile there and back. You can type your own time.</span></div>
-      <label class="tick full"><input type="checkbox" id="qcc" ${q.congestion ? 'checked' : ''}>Add the London Congestion Charge (${gbp(PRICING.car.congestion)}). Weekdays 7am to 6pm, weekends and bank holidays 12pm to 6pm.</label>
+function viewDelivery() {
+  const q = S.pd, c = PRICING.car, enq = S.enqQuoting && S.enquiries.find(x => x.id === S.enqQuoting);
+  app.innerHTML = `${enq ? `<p><a href="#enquiry/${esc(enq.id)}">&larr; Back to ${esc(enq.name || 'the enquiry')}</a></p>` : ''}<h2>Delivery price</h2>
+  <p class="hint">Work out what to charge for a hand delivery. Type a postcode, part of one, or a town, and press <b>Work out miles</b>. The answer appears underneath.</p>
+  <form id="df" novalidate>
+  <fieldset><legend>Where to</legend>
+    <div class="full qcar">
+      <div class="f"><label for="qpc">Postcode, part of one, or town</label><div class="row" style="flex-wrap:nowrap"><input type="text" id="qpc" autocomplete="off" placeholder="e.g. E17, Walthamstow or EN1 3PL" value="${esc(q.postcode)}" style="flex:1 1 auto"><button type="button" id="qfind">Work out miles</button></div><span class="hint">You don't need the full postcode or address. The first half of a postcode (like E17) or a town or area (like Walthamstow) is enough.</span></div>
       <p class="err" id="qcarErr" role="alert" hidden></p>
-      <div class="f"><label for="qpetrol">Petrol price per litre</label><div class="money"><input type="number" id="qpetrol" min="0" step="0.01" inputmode="decimal" value="${(q.petrol / 100).toFixed(2)}"></div></div>
-      <div class="f"><label for="qmpg">Your car's miles per gallon</label><input type="number" id="qmpg" min="1" step="1" inputmode="numeric" value="${esc(q.mpg)}"><span class="hint">Remembered on this device.</span></div>
+      <div class="f"><label for="qmiles">Miles there and back</label><input type="number" id="qmiles" min="0" step="0.1" inputmode="decimal" value="${esc(q.miles)}"><span class="hint" id="qmhint">From ${esc(c.home)} to the customer and back. You can type your own miles.</span></div>
+      <div class="f"><label for="qmins">Minutes driving there</label><input type="number" id="qmins" min="0" step="1" inputmode="numeric" value="${esc(q.driveMins)}"><span class="hint">One way only. You can type your own time.</span></div>
+      <div class="f"><label for="qextra">Extra minutes for traffic</label><input type="number" id="qextra" min="0" step="5" inputmode="numeric" placeholder="0" value="${esc(q.extraMins)}"><span class="hint">Add time for busy areas, rush hour or roadworks.</span></div>
+      <label class="tick full"><input type="checkbox" id="qcc" ${q.congestion ? 'checked' : ''}>Add the London Congestion Charge (${gbp(c.congestion)}). Weekdays 7am to 6pm, weekends and bank holidays 12pm to 6pm.</label>
     </div>
-    <div class="f"><label for="qshapes">Shapes you don't have a cutter for</label><input type="number" id="qshapes" min="0" step="1" inputmode="numeric" value="${esc(q.shapes)}"><span class="hint">${gbp(PRICING.firstCutter)} for the first, ${gbp(PRICING.extraCutter)} each after</span></div>
-    <label class="tick full"><input type="checkbox" id="qcustom" ${q.customCutter ? 'checked' : ''}>Custom cutter or stamp (${gbp(PRICING.customCutter)})</label>
   </fieldset>
+  <details class="howto"><summary>Your car (for the petrol cost)</summary><div class="qcar">
+    <div class="f"><label for="qpetrol">Petrol price per litre</label><div class="money"><input type="number" id="qpetrol" min="0" step="0.01" inputmode="decimal" value="${(q.petrol / 100).toFixed(2)}"></div></div>
+    <div class="f"><label for="qmpg">Miles per gallon</label><input type="number" id="qmpg" min="1" step="1" inputmode="numeric" value="${esc(q.mpg)}"><span class="hint">Remembered on this device.</span></div>
+  </div></details>
   </form>
-  <div id="qres" class="stack"></div>`;
-  const box = app.querySelector('#qlines');
-  const drawLines = () => {
-    box.innerHTML = q.lines.map((l, i) => `<div class="qline" data-i="${i}">
-      <div class="f"><label for="qs${i}">Style</label><select id="qs${i}" data-k="style">${opt(styles, l.style)}</select></div>
-      <div class="f"><label for="qn${i}">How many</label><input type="number" id="qn${i}" data-k="qty" min="0" step="1" inputmode="numeric" value="${esc(l.qty)}"></div>
-      <div class="f"><label for="qt${i}">Toppers</label><select id="qt${i}" data-k="topper">${opt(toppers, l.topper)}</select></div>
-      ${q.lines.length > 1 ? `<button type="button" class="qx" data-x="${i}" aria-label="Remove this style">✕</button>` : '<span></span>'}</div>`).join('');
-  };
-  drawLines(); showQuote();
-  const f = app.querySelector('#pf');
-  f.addEventListener('input', e => { const ln = e.target.closest('.qline');
-    if (ln) q.lines[ln.dataset.i][e.target.dataset.k] = e.target.value;
-    q.wrapped = f.querySelector('#qwrap').checked; q.delivery = f.querySelector('#qdel').value; q.shapes = f.querySelector('#qshapes').value; q.customCutter = f.querySelector('#qcustom').checked;
-    f.querySelector('#qcar').hidden = q.delivery !== 'Personal delivery';
-    q.postcode = f.querySelector('#qpc').value; q.miles = f.querySelector('#qmiles').value; q.driveMins = f.querySelector('#qmins').value; q.congestion = f.querySelector('#qcc').checked;
+  <div id="dres" class="stack"></div>`;
+  showDelivery();
+  const f = app.querySelector('#df');
+  f.addEventListener('input', e => {
+    q.postcode = f.querySelector('#qpc').value; q.miles = f.querySelector('#qmiles').value; q.driveMins = f.querySelector('#qmins').value; q.extraMins = f.querySelector('#qextra').value; q.congestion = f.querySelector('#qcc').checked;
     const pt = Math.round(parseFloat(f.querySelector('#qpetrol').value) * 100), mg = parseFloat(f.querySelector('#qmpg').value);
-    q.petrol = pt > 0 ? pt : PRICING.car.petrol; q.mpg = mg > 0 ? mg : PRICING.car.mpg;
+    q.petrol = pt > 0 ? pt : c.petrol; q.mpg = mg > 0 ? mg : c.mpg;
     if (e.target.id === 'qpetrol' || e.target.id === 'qmpg') { try { localStorage.setItem(CAR, JSON.stringify({petrol: q.petrol, mpg: q.mpg})); } catch (x) {} }
-    showQuote(); });
-  f.addEventListener('change', e => { if (e.target.type !== 'number') f.dispatchEvent(new Event('input')); });
+    showDelivery(); });
+  f.addEventListener('change', e => { if (e.target.type === 'checkbox') f.dispatchEvent(new Event('input')); });
   const findMiles = async () => {
     const err = f.querySelector('#qcarErr'), btn = f.querySelector('#qfind'), pc = f.querySelector('#qpc').value.trim(); err.hidden = true;
-    if (!pc) { err.textContent = 'Type the delivery postcode first.'; err.hidden = false; return; }
+    if (!pc) { err.textContent = 'Type a postcode, part of one, or a town first.'; err.hidden = false; return; }
     btn.disabled = true; btn.textContent = 'Working it out…';
     try {
-      homeAt.v ||= await postcodeAt(PRICING.car.home);
-      const dest = await postcodeAt(pc), miles = roundTripMiles(homeAt.v, dest), inZone = inCongestionZone(dest);
+      homeAt.v ||= await postcodeAt(c.home);
+      const dest = await placeAt(pc), miles = roundTripMiles(homeAt.v, dest), inZone = inCongestionZone(dest);
       f.querySelector('#qpc').value = dest.postcode; f.querySelector('#qmiles').value = miles;
       f.querySelector('#qmins').value = driveMinsThere(homeAt.v, dest); f.querySelector('#qcc').checked = inZone;
-      f.querySelector('#qmhint').innerHTML = `About ${miles} miles from ${esc(PRICING.car.home)} to ${esc(dest.postcode)} and back. <a href="${esc(mapsUrl(dest.postcode))}" target="_blank" rel="noopener">Check the route on Google Maps</a> and type the exact miles if you like.${inZone ? ' <b>This address is in the Congestion Charge zone</b>, so the charge has been ticked. Untick it if you deliver outside charging hours.' : ''}`;
+      f.querySelector('#qmhint').innerHTML = `About ${miles} miles from ${esc(c.home)} to ${esc(dest.postcode)} and back.${dest.exact ? '' : ' <b>Worked out to the middle of this area</b>, so it\'s a close estimate. That\'s fine for a quote.'} <a href="${esc(mapsUrl(dest.exact ? dest.postcode : dest.postcode + ', UK'))}" target="_blank" rel="noopener">Check the route on Google Maps</a> and type the exact miles and minutes if you like.${inZone ? ' <b>This address is in the Congestion Charge zone</b>, so the charge has been ticked. Untick it if you deliver outside charging hours.' : ''}`;
       f.dispatchEvent(new Event('input'));
-    } catch (x) { err.textContent = x.code === 'nf' ? "That postcode wasn't found. Check it and try again." : "The miles couldn't be worked out. Check your connection, or type the miles yourself."; err.hidden = false; }
+    } catch (x) { err.textContent = x.code === 'nf' ? "That place wasn't found. Check the spelling, or try the first half of the postcode (like E17)." : "The miles couldn't be worked out. Check your connection, or type the miles yourself."; err.hidden = false; }
     btn.disabled = false; btn.textContent = 'Work out miles';
   };
   f.querySelector('#qfind').onclick = findMiles;
-  if (S.enqQuoting && q.postcode && !q.miles) findMiles();
   f.querySelector('#qpc').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); findMiles(); } });
-  f.querySelector('#qadd').onclick = () => { q.lines.push({style: 'Simple fondant', qty: '', topper: 'No toppers'}); drawLines(); showQuote(); box.querySelector(`#qn${q.lines.length - 1}`).focus(); };
-  box.addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (!x) return; q.lines.splice(+x.dataset.x, 1); drawLines(); showQuote(); });
+  if (q.postcode && !q.miles) findMiles();
 }
-function showQuote() {
-  const q = S.pq, r = quote(q), out = app.querySelector('#qres'), key = JSON.stringify(q); if (!out || out.dataset.key === key) return; out.dataset.key = key;
-  const wasOpen = !!out.querySelector('details.howto[open]');
-  if (!r.n) { out.innerHTML = `<div class="empty">Type how many biscuits to see the price.</div>`; return; }
+function showDelivery() {
+  const q = S.pd, c = PRICING.car, out = app.querySelector('#dres'), key = JSON.stringify(q); if (!out || out.dataset.key === key) return; out.dataset.key = key;
+  const r = deliveryPrice(q), enq = S.enqQuoting && S.enquiries.find(x => x.id === S.enqQuoting);
+  if (!r.miles) { out.innerHTML = `<div class="empty">Type a postcode, part of one, or a town and press <b>Work out miles</b>, or type the miles yourself.</div>`; return; }
   const row = (k, v, cls = '') => `<div class="${cls}"><span>${k}</span><span>${v}</span></div>`;
-  const timeTxt = mins => { const m = Math.max(5, Math.round(mins / 5) * 5), h = Math.floor(m / 60), r = m % 60; return [h && h + (h === 1 ? ' hour' : ' hours'), r && r + ' mins'].filter(Boolean).join(' '); };
-  const pounds0 = p => '£' + Math.round(p / 100);
-  const verdict = {min: ['bad', `The smallest order you take is ${PRICING.minOrder} biscuits.`],
-    good: ['good', `✓ This is a good price.`],
-    low: ['warn', `⚠ This price is too low for the work. Try charging more.`]}[r.verdict];
-  const boxTxt = [r.boxes.big && r.boxes.big + ' big', r.boxes.large && r.boxes.large + ' large', r.boxes.small && r.boxes.small + ' small'].filter(Boolean).join(', ');
-  const sheetTxt = r.sheets.map(s => s.sheets + ' × ' + s.topper.replace('Toppers ', '')).join(', ');
-  out.innerHTML = `${r.drive && !r.drive.miles ? '<div class="notice warn"><span>Type the delivery postcode and press <b>Work out miles</b> to add the delivery.</span></div>' : ''}
-  <section class="answer" aria-label="The answer">
-    <div class="ans-main"><span>Charge the customer</span><b id="ansCharge">${gbp(r.charge.total)}</b></div>
-    <div class="ans-row"><span>Payment to confirm the order</span><b id="ansDeposit">${gbp(r.charge.total)}</b></div>
-    <div class="ans-row"><span>It costs you</span><b id="ansCost">${gbp(r.cost.total)}</b></div>
-    <div class="ans-row keep"><span>You keep</span><b id="ansKeep" class="${r.profit < 0 ? 'neg' : ''}">${gbp(r.profit)}</b></div>
-    <div class="ans-row"><span>Time it will take</span><b id="ansTime">${timeTxt(r.minutes)}</b></div>
-    <p class="notice ${verdict[0]}"><span><b>${verdict[1]}</b>${r.verdict === 'min' ? '' : ` You earn about ${pounds0(r.perHour)} for every hour you work.`}</span></p>
+  const pence = p => (p / 100).toFixed(2);
+  out.innerHTML = `<section class="answer" aria-label="The answer">
+    <div class="ans-main"><span>Charge the customer for delivery</span><b id="ansCharge">${gbp(r.total)}</b></div>
+    <div class="ans-row"><span>Driving time there</span><b>${r.mins} mins</b></div>
+    <div class="ans-row"><span>Miles there and back</span><b>${r.miles}</b></div>
+    <div class="ans-row"><span>Petrol costs you about</span><b>${gbp(r.cost)}</b></div>
+    <div class="ans-row keep"><span>You keep</span><b class="${r.keep < 0 ? 'neg' : ''}">${gbp(r.keep)}</b></div>
   </section>
-  <div class="row">${S.enqQuoting ? `<button class="primary big-btn" id="qsaveq" type="button">Save as a quote for ${esc((S.enquiries.find(x => x.id === S.enqQuoting) || {}).name || 'this enquiry')}</button>` : ''}<button class="${S.enqQuoting ? '' : 'primary '}big-btn" id="qorder" type="button">Start an order with these figures</button></div>
-  <details class="howto"><summary>Show how this was worked out</summary><div class="stack">
-  <section class="card"><h3>What the customer pays</h3><div class="total">
-    ${r.lines.map(l => row(`${l.qty} × ${esc(l.style)} at ${gbp(l.price)}`, gbp(l.total))).join('')}
-    ${r.charge.wrapping ? row('Individual wrapping', gbp(r.charge.wrapping)) : ''}${r.charge.cutters ? row('Cutters', gbp(r.charge.cutters)) : ''}${r.charge.delivery ? row(r.drive ? `Personal delivery (${r.drive.mins} mins each way, ${r.drive.miles} miles there and back${r.drive.congestion ? ', including ' + gbp(PRICING.car.congestion) + ' Congestion Charge' : ''})` : esc(q.delivery), gbp(r.charge.delivery)) : ''}
-    ${row('Total to charge', gbp(r.charge.total), 'big')}${row('Paid in full to confirm', gbp(r.charge.total))}</div>
-    <p class="hint">${r.n} biscuits, so the ${TIER_NAMES[r.tier]} biscuits price is used.</p></section>
-  <section class="card"><h3>What it costs you</h3><div class="total">
-    ${row('Ingredients (biscuit and icing)', gbp(r.cost.ingredients))}${r.cost.toppers ? row(`Toppers (buy ${esc(sheetTxt)})`, gbp(r.cost.toppers)) : ''}
-    ${row(`Boxes (${boxTxt})`, gbp(r.cost.boxes))}${r.cost.bagsBows ? row('Bows', gbp(r.cost.bagsBows)) : ''}
-    ${r.cost.cutters ? row('Cutters', gbp(r.cost.cutters)) : ''}${r.cost.postage ? row(r.drive ? `Petrol (${r.drive.miles} miles at ${(r.drive.perMile).toFixed(1)}p a mile)${r.drive.congestion ? ' and Congestion Charge' : ''}` : 'Postage', gbp(r.cost.postage)) : ''}
-    ${row('Total costs', gbp(r.cost.total), 'big')}${row('Profit (money you keep)', `<span class="${r.profit < 0 ? 'neg' : ''}">${gbp(r.profit)}</span>`, 'big')}</div></section>
-  </div></details>`;
-  if (wasOpen) out.querySelector('details.howto').open = true;
-  out.querySelector('#qsaveq')?.addEventListener('click', async () => {
-    const id = S.enqQuoting, e = S.enquiries.find(x => x.id === id); if (!e) return;
-    const pounds = p => (p / 100).toFixed(2);
-    const how = r.drive ? 'hand delivery' + (r.drive.congestion ? ' (including the Congestion Charge)' : '') : q.delivery === 'Collection' ? 'collection from Edmonton' : q.delivery.startsWith('Royal Mail') ? 'Royal Mail Tracked 24 postage' : q.delivery.toLowerCase();
-    const includes = [r.lines.map(l => `${l.qty} × ${l.style.toLowerCase()} biscuits`).join(', ') + (q.wrapped ? ', individually wrapped with a bow' : ''), r.charge.cutters ? 'custom cutters' : '', how].filter(Boolean).join(', ');
-    const quote = {date: today(), price: pounds(r.charge.total), delivery: r.charge.delivery ? pounds(r.charge.delivery) : '', includes: includes.charAt(0).toUpperCase() + includes.slice(1), note: '', qty: String(r.n)};
-    if (await enqSave(id, {quotes: [...(e.quotes || []), quote], status: 'quoted'}, 'Quote saved. Check the reply message, then send it.')) { S.enqQuoting = null; location.hash = '#enquiry/' + id; }
-  });
-  out.querySelector('#qorder').onclick = () => {
+  <div class="row">${enq ? `<button class="primary big-btn" id="dUse" type="button">Add ${gbp(r.total)} delivery to ${esc(firstName(enq))}'s quote</button>` : ''}<button class="${enq ? '' : 'primary '}big-btn" id="dOrder" type="button">Start an order with this delivery</button></div>
+  <details class="howto"><summary>Show how this was worked out</summary><div class="total">
+    ${row(`Drive there: ${r.mins} mins${r.extra ? ' (including ' + r.extra + ' extra for traffic)' : ''} at ${gbp(c.perHour)} an hour`, '£' + pence(r.time))}
+    ${row(`Miles: ${r.miles} there and back at ${c.perMile}p a mile`, '£' + pence(r.mileage))}
+    ${row(r.minUsed ? `Comes to £${pence(r.time + r.mileage)}, so the ${gbp(c.minCharge)} minimum is used` : 'Rounded to the nearest £1', gbp(r.drive))}
+    ${r.cc ? row('London Congestion Charge', gbp(r.cc)) : ''}
+    ${row('Delivery charge', gbp(r.total), 'big')}
+    ${row(`Petrol: ${r.miles} miles at about ${r.perMile.toFixed(1)}p a mile${r.cc ? ', plus the Congestion Charge' : ''}`, gbp(r.cost))}
+    ${row('You keep', `<span class="${r.keep < 0 ? 'neg' : ''}">${gbp(r.keep)}</span>`, 'big')}</div></details>`;
+  out.querySelector('#dUse')?.addEventListener('click', () => { S.delFill = {id: enq.id, amount: pence(r.total), postcode: q.postcode}; S.enqQuoting = null; location.hash = '#enquiry/' + enq.id; });
+  out.querySelector('#dOrder').onclick = () => {
     let d = {}; try { d = JSON.parse(localStorage.getItem(DRAFT)) || {}; } catch (e) {}
-    const pounds = p => (p / 100).toFixed(2), post = r.charge.delivery > 0;
-    Object.assign(d, {biscuits: true, biscuitQty: String(r.n), price: pounds(r.charge.total - r.charge.delivery),
-      details: [r.lines.map(l => `${l.qty} × ${l.style}${PRICING.toppers[l.topper] ? ' (' + l.topper + ')' : ''}`).join('\n'), d.details].filter(Boolean).join('\n\n'),
-      cellophane: !!q.wrapped, bow: q.wrapped ? 'with' : (d.bow || ''),
-      fulfilment: post ? (r.drive ? 'delivery' : 'post') : (d.fulfilment || 'collection'), deliveryFee: post ? pounds(r.charge.delivery) : '',
-      deliveryAddress: d.deliveryAddress || (r.drive && q.postcode ? q.postcode.toUpperCase() : ''),
-      costs: [['Ingredients', r.cost.ingredients], ['Toppers' + (sheetTxt ? ' (' + sheetTxt + ')' : ''), r.cost.toppers], ['Boxes (' + boxTxt + ')', r.cost.boxes], ['Bows', r.cost.bagsBows], ['Cutters', r.cost.cutters], [r.drive ? `Petrol (${r.drive.miles} miles)` : 'Postage', r.cost.postage]]
-        .filter(([, a]) => a).map(([item, a]) => ({item, amount: pounds(a)}))});
+    const costName = `Petrol (${r.miles} miles)${r.cc ? ' and Congestion Charge' : ''}`;
+    Object.assign(d, {fulfilment: 'delivery', deliveryFee: pence(r.total), deliveryAddress: d.deliveryAddress || (q.postcode || ''),
+      costs: [...(d.costs || []).filter(x => !/^Petrol/.test(x.item || '')), {item: costName, amount: pence(r.cost)}]});
     try { localStorage.setItem(DRAFT, JSON.stringify(d)); } catch (e) {}
-    location.hash = '#new-order'; toast('Prices added. Fill in the customer and dates.');
+    location.hash = '#new-order'; toast('Delivery added. Fill in the customer, treats and dates.');
   };
 }
 
@@ -620,7 +623,7 @@ function viewForm(o) {
   // Older orders kept the post date apart from delivery: show those as Postage.
   const ful = o.postDate && (!o.fulfilment || (o.fulfilment === 'delivery' && !o.deliveryDate && !o.deliveryTime)) ? 'post' : o.fulfilment;
   S.dirty = false;
-  app.innerHTML = `${dataNote().includes('bad') ? dataNote() : ''}<h2>${editing ? 'Edit ' + esc(o.customerName) : 'New order'}</h2>
+  app.innerHTML = `${dataNote().includes('bad') ? dataNote() : ''}<h2>${editing ? 'Edit ' + esc(o.customerName) : 'New order'} ${isWeb(o) ? WEB_PILL : ''}</h2>${isWeb(o) ? '<div class="notice web"><span><b>Website order</b>, paid online through Stripe. Changing its dates here keeps your dates for this order only.</span></div>' : ''}
   <form id="f" novalidate>
   <fieldset><legend>Type of order</legend>
     <div class="f full"><div class="choices"><label class="tick"><input type="radio" name="orderType" id="otOrder" value="order" ${o.orderType !== 'sample' ? 'checked' : ''}>Normal order</label><label class="tick"><input type="radio" name="orderType" id="otSample" value="sample" ${o.orderType === 'sample' ? 'checked' : ''}>Sample box only</label></div>
@@ -630,7 +633,7 @@ function viewForm(o) {
     <div class="full">${field('customerName', o.customerName, 'Name')}<div id="nameHits" class="suggest" hidden></div></div>${field('email', o.email, 'Email', 'email')}${field('instagram', o.instagram, 'Instagram', 'text', 'Their username, e.g. @name')}${field('phone', o.phone, 'Phone number', 'tel')}
   </fieldset>
   <fieldset><legend>Dates</legend>
-    ${field('eventDate', o.eventDate, 'Date of event', 'date')}${field('makeDate', o.makeDate, 'Date I need to make these', 'date')}
+    ${field('makeDate', o.makeDate, 'Date I need to make these', 'date')}<p class="hint" style="grid-column:1/-1;margin:0">The day they get it goes under Delivery below (delivery, post or collection date).${o.eventDate && !o.postDate && !o.deliveryDate && !o.collectionDate ? ' They asked for it by <b>' + fmt(o.eventDate) + '</b>.' : ''}</p>
   </fieldset>
   <fieldset><legend>The order</legend>
     <div class="f"><label class="tick"><input type="checkbox" id="biscuits" name="biscuits" ${o.biscuits ? 'checked' : ''}>Biscuits</label><label class="lab" for="biscuitQty">Quantity</label><input type="number" min="0" step="1" inputmode="numeric" id="biscuitQty" name="biscuitQty" value="${esc(o.biscuitQty)}"></div>
@@ -645,6 +648,7 @@ function viewForm(o) {
   </fieldset>
   <fieldset><legend>Packaging</legend>
     <label class="tick"><input type="checkbox" id="windowBox" name="windowBox" ${o.windowBox ? 'checked' : ''}>No wrapping, just a windowed box</label>
+    <p class="small" id="postCello" hidden><b>Posted orders are always sealed in cellophane.</b> This is added by itself.</p>
     <div id="wrapBox" class="full wrapbox">
     <label class="tick"><input type="checkbox" id="cellophane" name="cellophane" ${o.cellophane ? 'checked' : ''}>Wrapped in cellophane</label>
     <div class="f"><span class="lab">Bow</span><div class="choices"><label class="tick"><input type="radio" name="bow" id="bowWith" value="with" ${o.bow === 'with' ? 'checked' : ''}>With a bow</label><label class="tick"><input type="radio" name="bow" id="bowWithout" value="without" ${o.bow === 'without' ? 'checked' : ''}>Without a bow</label></div></div>
@@ -655,11 +659,11 @@ function viewForm(o) {
     <div class="f full"><div class="choices"><label class="tick"><input type="radio" name="fulfilment" id="fDel" value="delivery" ${ful === 'delivery' ? 'checked' : ''}>Hand delivery</label><label class="tick"><input type="radio" name="fulfilment" id="fPost" value="post" ${ful === 'post' ? 'checked' : ''}>Postage</label><label class="tick"><input type="radio" name="fulfilment" id="fCol" value="collection" ${ful === 'collection' ? 'checked' : ''}>Collection</label></div></div>
     <div id="sendBox" class="full" style="display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
       <div class="f" style="grid-column:1/-1"><label for="deliveryAddress">Address</label><textarea id="deliveryAddress" name="deliveryAddress" style="min-height:70px">${esc(o.deliveryAddress)}</textarea></div>
-      <div id="handBox" style="display:contents">${field('deliveryDate', o.deliveryDate, 'Date to be delivered', 'date', 'Leave blank for the event date')}${field('deliveryTime', o.deliveryTime, 'Time to be delivered', 'time')}<div style="grid-column:1/-1">${field('deliveryLocation', o.deliveryLocation, 'Location', 'text', 'Venue, room or drop-off point')}</div></div>
+      <div id="handBox" style="display:contents">${field('deliveryDate', o.deliveryDate || (ful === 'delivery' ? o.eventDate : ''), 'Date to be delivered', 'date')}${field('deliveryTime', o.deliveryTime, 'Time to be delivered', 'time')}<div style="grid-column:1/-1">${field('deliveryLocation', o.deliveryLocation, 'Location', 'text', 'Venue, room or drop-off point')}</div></div>
       <div id="postBox" style="display:contents">${field('postDate', o.postDate, 'Date to be posted', 'date')}${field('postTime', o.postTime, 'Time to be posted', 'time')}<div style="grid-column:1/-1">${field('trackingNumber', o.trackingNumber, 'Tracking number', 'text', 'From the Royal Mail receipt. You can add it after posting.')}</div></div>
     </div>
     <div id="colBox" class="full" style="display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
-      ${field('collectionDate', o.collectionDate, 'Collection date', 'date', 'Leave blank for the event date')}${field('collectionTime', o.collectionTime, 'Collection time', 'time')}
+      ${field('collectionDate', o.collectionDate || (ful === 'collection' ? o.eventDate : ''), 'Collection date', 'date')}${field('collectionTime', o.collectionTime, 'Collection time', 'time')}
     </div>
   </fieldset>
   <fieldset><legend>Payment</legend>
@@ -691,6 +695,7 @@ function viewForm(o) {
   (o.costs?.length ? o.costs : [{}]).forEach(addLine);
   const read = () => { const d = Object.fromEntries(new FormData(f)); ['biscuits', 'cupcakes', 'cellophane', 'windowBox'].forEach(k => d[k] = !!f[k].checked);
     if (d.windowBox) { d.cellophane = false; d.bow = ''; d.bowColour = ''; }
+    if (d.fulfilment === 'post') d.cellophane = true; // every posted order is sealed in cellophane
     d.costs = [...linesEl.children].map(l => ({type: l.querySelector('select').value, item: l.querySelector('input[type=text]').value.trim(), amount: l.querySelector('input[type=number]').value})).filter(c => c.item || c.amount);
     const p = d.payment; d.balancePaid = p === 'paid'; d.balancePaidDate = p === 'paid' ? d.paidDate : '';
     if (p === 'none') { d.deposit = ''; d.depositDate = ''; }
@@ -698,13 +703,20 @@ function viewForm(o) {
     d.trackingNumber = (d.trackingNumber || '').trim().toUpperCase();
     if (d.fulfilment !== 'delivery') { d.deliveryDate = ''; d.deliveryTime = ''; d.deliveryLocation = ''; }
     if (!sendsOut(d)) d.deliveryFee = '';
+    // Dates changed by hand on a website order stay as Tina set them, even if the product's dates change later.
+    if (o.stripeId && ((d.postDate || '') !== (o.postDate || '') || (d.collectionDate || '') !== (o.collectionDate || '') || (d.collectionTime || '') !== (o.collectionTime || '') || (d.makeDate || '') !== (o.makeDate || ''))) d.datesFromRule = false;
+    if (o.needsDates && (d.postDate || d.collectionDate || d.deliveryDate || d.eventDate)) d.needsDates = false;
+    // There's no separate event date any more: it is the day they get it (delivery, post or collection day), used for sorting, money and payment due.
+    d.eventDate = d.fulfilment === 'delivery' ? d.deliveryDate : d.fulfilment === 'post' ? d.postDate : d.fulfilment === 'collection' ? d.collectionDate : '';
+    if (!d.eventDate) d.eventDate = o.eventDate || '';
     delete d.paidDate; delete d.balanceDue; return d; };
   function sync() {
     const d = read(), s = sums({...o, ...d}), pm = f.querySelector('input[name=payment]:checked').value;
     f.querySelector('#depBox').style.display = pm === 'deposit' ? 'grid' : 'none';
     f.querySelector('#paidBox').hidden = pm !== 'paid';
-    f.querySelector('#dueHint').textContent = pm === 'paid' ? '' : d.eventDate ? 'The rest is due on the event date, ' + fmt(d.eventDate) + '.' : 'The rest is due on the event date.';
+    f.querySelector('#dueHint').textContent = pm === 'paid' ? '' : d.eventDate ? 'The rest is due by ' + fmt(d.eventDate) + '.' : 'The rest is due by the ' + ({delivery: 'delivery', post: 'post', collection: 'collection'}[d.fulfilment] || 'hand-over') + ' date.';
     f.querySelector('#wrapBox').hidden = d.windowBox;
+    f.querySelector('#postCello').hidden = d.fulfilment !== 'post'; if (d.fulfilment === 'post') f.cellophane.checked = true;
     f.querySelector('#bowBox').hidden = d.bow !== 'with';
     f.querySelector('#sendBox').style.display = sendsOut(d) ? 'grid' : 'none';
     f.querySelector('#handBox').style.display = d.fulfilment === 'delivery' ? 'contents' : 'none';
@@ -712,7 +724,7 @@ function viewForm(o) {
     f.querySelector('#colBox').style.display = d.fulfilment === 'collection' ? 'grid' : 'none';
     f.querySelector('#feeBox').hidden = !sendsOut(d);
     f.querySelector('#feeBox label').textContent = d.fulfilment === 'post' ? 'Postage charge' : 'Delivery charge';
-    f.querySelector('#tot').innerHTML = `<div class="big" style="border:0;margin:0;padding:0"><span>Order income, including delivery</span><span>${gbp(s.income)}</span></div><div><span>Expenses</span><span>${gbp(s.costs)}</span></div><div><span>Profit</span><span class="${s.profit < 0 ? 'neg' : ''}">${gbp(s.profit)}</span></div><div><span>Payment outstanding</span><span>${gbp(s.outstanding)}</span></div>`;
+    f.querySelector('#tot').innerHTML = `<div class="big" style="border:0;margin:0;padding:0"><span>Order income, including delivery</span><span>${gbp(s.income)}</span></div><div><span>Expenses</span><span>${gbp(s.costs)}</span></div>${costRows({...o, ...d})}<div><span>Profit</span><span class="${s.profit < 0 ? 'neg' : ''}">${gbp(s.profit)}</span></div><div><span>Payment outstanding</span><span>${gbp(s.outstanding)}</span></div>`;
     return d;
   }
   sync();
@@ -772,7 +784,7 @@ function viewForm(o) {
     const d = read(), e = f.querySelector('#ferr'), s = sums({...o, ...d});
     const fail = m => { e.textContent = m; e.hidden = false; e.scrollIntoView({block: 'center'}); };
     if (!d.customerName.trim()) return fail("Add the customer's name to save this order.");
-    if (!d.eventDate) return fail('Add the date of the event to save this order.');
+    if (!d.eventDate) return fail(d.fulfilment ? 'Add the ' + ({delivery: 'delivery', post: 'post', collection: 'collection'})[d.fulfilment] + ' date to save this order.' : 'Choose hand delivery, postage or collection, and add the date, to save this order.');
     if (!d.biscuits && !d.cupcakes) return fail('Tick biscuits or cupcakes to save this order.');
     if ((d.biscuits && !d.biscuitQty) || (d.cupcakes && !d.cupcakeQty)) return fail('Add the quantity to save this order.');
     if (s.deposit > s.income) return fail(`The deposit (${gbp(s.deposit)}) is more than the order income (${gbp(s.income)}). Check both amounts.`);
@@ -792,6 +804,7 @@ function viewForm(o) {
       TB.removeFiles(imgs.removed).catch(() => {});
       try { const fe = !editing && localStorage.getItem(FROM_ENQ); if (fe) { localStorage.removeItem(FROM_ENQ); enqSave(fe, {order_id: ref.id, status: 'confirmed'}); } } catch (x) {}
       S.dirty = false; S.open = ref.id; toast('Order saved'); location.hash = '#order'; calSync([S.orders.find(x => x.id === ref.id)]);
+      if (d.balancePaid && !o.balancePaid) sendThanks(S.orders.find(x => x.id === ref.id) || {...keep, ...d, id: ref.id});
     } catch (x) { btn.disabled = false; fail("That didn't save. Your entries are still here, so check your connection and press Save again."); }
   });
 }
@@ -800,7 +813,9 @@ function viewMoney() {
   const yrs = [...new Set([S.year, today().slice(0, 4), ...S.orders.map(o => (o.eventDate || '').slice(0, 4)), ...S.expenses.map(e => (e.date || '').slice(0, 4))].filter(Boolean))].sort();
   const rows = Array.from({length: 12}, (_, i) => { const ym = S.year + '-' + String(i + 1).padStart(2, '0'); return {ym, ...month(ym, S.orders, S.expenses)}; });
   const tot = k => rows.reduce((t, r) => t + r[k], 0), m = month(S.ym, S.orders, S.expenses), name = fmt(S.ym + '-15', {month: 'long', year: 'numeric'});
-  const mo = S.orders.filter(o => o.status !== 'Cancelled' && (o.eventDate || '').startsWith(S.ym));
+  const mo = S.orders.filter(o => o.status !== 'Cancelled' && (o.eventDate || '').startsWith(S.ym)), ahead = paidAhead(S.orders, today()),
+    owed = S.orders.filter(o => o.status !== 'Cancelled' && sums(o).outstanding > 0).sort((a, b) => (a.eventDate || '9').localeCompare(b.eventDate || '9')),
+    owedTot = owed.reduce((t, o) => t + sums(o).outstanding, 0), monthOwed = mo.reduce((t, o) => t + sums(o).outstanding, 0);
   const inMonth = S.expenses.filter(e => (e.date || '').startsWith(S.ym)).sort((a, b) => a.date.localeCompare(b.date));
   const ex = inMonth.filter(e => !e.source), oe = inMonth.filter(e => e.source);
   S.uc ||= ucDefault(today());
@@ -820,20 +835,28 @@ function viewMoney() {
       <h4 style="margin:0">Money in</h4>${ucRows(uc.moneyIn, 'No money recorded as received in these dates.')}
       ${uc.moneyIn.some(r => r.guessed) ? '<p class="small muted">* No deposit date was entered, so the date the order was added is used. Add the real date in the order if it was different.</p>' : ''}
       <h4 style="margin:0">Expenses paid</h4>${ucRows(uc.moneyOut, 'No expenses in these dates.', true)}
+      ${uc.moneyOut.some(r => r.guessed) ? '<p class="small muted">* Costs typed into an order are counted on its make day. Check the real dates against your receipts.</p>' : ''}
     </div></details>
     ${uc.totalOwed ? `<p class="notice"><span><b>${gbp(uc.totalOwed)} still owed</b> on orders in these dates (${uc.owed.map(r => esc(r.what)).join(', ')}). It's not counted until it's paid. If it has been paid, tick "balance paid" in the order with the date it came in.</span></p>` : ''}
-    ${uc.estCosts ? `<p class="small muted">Not counted: ${gbp(uc.estCosts)} of costs typed into orders. Universal Credit uses what you actually paid, so log real receipts as expenses instead.</p>` : ''}
+    ${uc.estCosts ? `<p class="small muted">Not counted again: ${gbp(uc.estCosts)} of costs typed into orders before 7 Dec 2026, because those are already in your Expenses section.</p>` : ''}
   </div></details>`;
   const srcRow = (n, inc, exp) => `<tr><td>${esc(n)}</td><td>${gbp(inc)}</td><td>${gbp(exp)}</td><td class="${inc - exp < 0 ? 'neg' : ''}">${gbp(inc - exp)}</td></tr>`;
   app.innerHTML = `${dataNote()}<div class="row between"><h2>${esc(name)}</h2><div class="row"><select id="yr" aria-label="Year" style="width:auto">${yrs.map(y => `<option ${y === S.year ? 'selected' : ''}>${y}</option>`).join('')}</select>${S.downloads ? '<button id="csvO">Save orders (CSV)</button><button id="csvE">Save earnings and expenses (CSV)</button>' : ''}</div></div>
-  <div class="stats">
-    <div class="stat"><b>${gbp(m.income)}</b><span>Income: ${gbp(m.orderIncome)} customer orders, ${gbp(m.otherIncome)} other earnings</span></div>
-    <div class="stat"><b>${gbp(m.expenses)}</b><span>Expenses</span></div>
-    <div class="stat"><b class="${m.profit < 0 ? 'neg' : ''}">${gbp(m.profit)}</b><span>Profit</span></div>
-    <div class="stat"><b>${gbp(m.received)}</b><span>Money received this month</span></div>
+  <div class="stats mstats">
+    <div class="stat"><b>${gbp(m.income)}</b><span>Income from ${m.orders} order${m.orders === 1 ? '' : 's'} made this month${m.sources['Website income'].income ? `, plus ${gbp(m.sources['Website income'].income)} website income` : ''}${m.otherIncome - m.sources['Website income'].income ? `, plus ${gbp(m.otherIncome - m.sources['Website income'].income)} other earnings` : ''}${monthOwed ? `. <a href="#owedBox" class="jumpOwed neg"><b>${gbp(monthOwed)} of this not paid yet ›</b></a>` : ''}</span></div>
+    <div class="stat"><b>${gbp(m.expenses)}</b><span>Expenses: ${gbp(m.orderCosts + m.otherCosts)} on orders, ${gbp(m.other)} stock and business</span></div>
+    <div class="stat mprofit ${m.profit < 0 ? 'loss' : 'gain'}"><b>${gbp(m.profit)}</b><span>${m.profit < 0 ? 'Loss' : 'Profit'} for ${esc(fmt(S.ym + '-15', {month: 'long'}))}</span></div>
   </div>
+  <section class="card owed" id="owedBox"><div class="row between"><h3 style="margin:0">Still to be paid to you</h3><b class="owedtot">${gbp(owedTot)}</b></div>
+  ${owed.length ? `<div class="owedlist">${owed.map(o => { const late = o.eventDate && o.eventDate < today(); return `<button type="button" class="owedrow" data-open="${esc(o.id)}" data-pay="1"><span><b>${esc(o.customerName || 'Customer')}</b>${isWeb(o) ? ' ' + WEB_PILL : ''}<small>${o.eventDate ? (late ? 'Event was ' : 'Event ') + fmt(o.eventDate, {day: 'numeric', month: 'short'}) : 'No event date'}${late ? ' · <span class="neg">overdue</span>' : ''}</small></span><span class="owedamt ${late ? 'neg' : ''}">${gbp(sums(o).outstanding)}</span></button>`; }).join('')}</div><p class="small muted">Tap a name to open the order. When they pay, press "Mark balance as paid".</p>` : '<div class="empty">Nobody owes you anything. Every order is paid.</div>'}
+  </section>
+  ${ahead.total ? (() => { const g = {}; ahead.list.forEach(x => (g[x.o.eventDate.slice(0, 7)] ||= []).push(x)); const mn = ym => fmt(ym + '-15', {month: 'long'}), dm = d => fmt(d, {day: 'numeric', month: 'short'});
+    return `<details class="notice ahead"><summary><b>${gbp(ahead.total)} paid, not made yet</b> for ${ahead.n} upcoming order${ahead.n === 1 ? '' : 's'}. Tap to see them.
+    <span class="aheadmonths">${Object.entries(g).map(([ym, l]) => `<span><b>${gbp(l.reduce((t, x) => t + x.got, 0))}</b> counts in ${mn(ym)} (${l.length} order${l.length === 1 ? '' : 's'})</span>`).join('')}</span></summary>
+    <p class="small" style="margin:8px 0">This money is already in your bank, but it only counts as income in the month you make and hand over the biscuits. Keep it for those orders' ingredients and packaging, and don't pay yourself from it yet.</p>
+    ${Object.entries(g).map(([ym, l]) => `<h4 class="aheadh">Making in ${mn(ym)}: counts in ${mn(ym)}'s income</h4><div class="owedlist">${l.map(({o, got}) => `<button type="button" class="owedrow" data-open="${esc(o.id)}"><span><b>${esc(o.customerName || 'Customer')}</b>${isWeb(o) ? ' ' + WEB_PILL : ''}<small>${o.makeDate ? `Make ${dm(o.makeDate)} · ` : ''}Event ${dm(o.eventDate)}</small></span><span class="owedamt">${gbp(got)}</span></button>`).join('')}</div>`).join('')}</details>`; })() : ''}
+  <p class="small muted">Each order counts in the month of its event, even if the customer paid earlier. Costs you type into an order count with that order. Everything in the Expenses section counts on the date you paid it. Orders added before 7 Dec 2026 have their costs in the Expenses section, so they aren't counted twice. Money received this month: ${gbp(m.received)}.</p>
   <p class="small"><a href="#ucBox" id="ucJump">See my 15th to 14th totals ↓</a></p>
-  <p class="small muted">Orders count in the month of their event. Money received counts deposits and balances in the month they were paid, plus other earnings on the date you enter.</p>
   <section class="stack"><h3>Where your money came from in ${esc(name)}</h3><div class="scroll"><table><thead><tr><th>Source</th><th>Income</th><th>Expenses</th><th>Profit</th></tr></thead><tbody>
   ${srcRow('Customer orders', m.orderIncome, m.orderCosts)}${Object.entries(m.sources).map(([n, v]) => srcRow(n, v.income, v.expenses)).join('')}${srcRow('Business expenses', 0, m.other)}
   </tbody><tfoot><tr><td>Total</td><td>${gbp(m.income)}</td><td>${gbp(m.expenses)}</td><td class="${m.profit < 0 ? 'neg' : ''}">${gbp(m.profit)}</td></tr></tfoot></table></div></section>
@@ -845,10 +868,11 @@ function viewMoney() {
     ${field('oeItem', '', 'Details')}${moneyInput('oeAmt', '', 'Amount')}<button class="primary" type="submit">Add entry</button>
   </form><p class="err" id="oeErr" role="alert" hidden></p></section>
   <section class="stack"><h3>Other earnings in ${esc(name)}</h3>${oe.length ? `<div class="scroll"><table><thead><tr><th>Details</th><th>Where from</th><th>Type</th><th>Date</th><th>Amount</th><th></th></tr></thead><tbody>${oe.map(e => `<tr><td style="white-space:normal">${esc(e.item)}</td><td>${esc(e.source)}</td><td><span class="pill ${e.entryType === 'income' ? 'done' : 'pay'}">${e.entryType === 'income' ? 'Income' : 'Expense'}</span></td><td>${fmt(e.date, {day: 'numeric', month: 'short'})}</td><td>${gbp(P(e.amount))}</td><td><button class="link" data-delex="${esc(e.id)}">Remove</button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Nothing added this month. Use the form above to add your first entry.</div>'}</section>
-  <section class="stack"><h3>${esc(S.year)} by month</h3><div class="scroll"><table><thead><tr><th>Month</th><th>Orders</th><th>Income</th><th>Expenses</th><th>Profit</th><th>Received</th></tr></thead><tbody>
-  ${rows.map(r => `<tr class="pick ${r.ym === S.ym ? 'sel' : ''}" data-ym="${r.ym}" tabindex="0"><td>${fmt(r.ym + '-15', {month: 'short'})}</td><td>${r.orders}</td><td>${gbp(r.income)}</td><td>${gbp(r.expenses)}</td><td class="${r.profit < 0 ? 'neg' : ''}">${gbp(r.profit)}</td><td>${gbp(r.received)}</td></tr>`).join('')}
-  </tbody><tfoot><tr><td>Year</td><td>${tot('orders')}</td><td>${gbp(tot('income'))}</td><td>${gbp(tot('expenses'))}</td><td class="${tot('profit') < 0 ? 'neg' : ''}">${gbp(tot('profit'))}</td><td>${gbp(tot('received'))}</td></tr></tfoot></table></div></section>
-  <section class="card"><h3>Add a business expense</h3><p class="small muted">For costs that aren't tied to one order, such as bulk ingredients, equipment or adverts.</p>
+  <section class="stack"><h3>${esc(S.year)} month by month</h3><p class="small muted">Tap a month to see its details.</p><div class="months">
+  ${rows.filter(r => r.orders || r.income || r.expenses || r.ym === S.ym).map(r => `<button type="button" class="mrow pick ${r.ym === S.ym ? 'sel' : ''}" data-ym="${r.ym}"><span class="mname">${fmt(r.ym + '-15', {month: 'long'})} <small>${r.orders} order${r.orders === 1 ? '' : 's'}</small></span><span class="mfig"><small>In</small>${gbp(r.income)}</span><span class="mfig"><small>Out</small>${gbp(r.expenses)}</span><span class="mfig ${r.profit < 0 ? 'neg' : 'pos'}"><small>${r.profit < 0 ? 'Loss' : 'Profit'}</small>${gbp(r.profit)}</span></button>`).join('')}
+  <div class="mrow myear"><span class="mname">${esc(S.year)} total <small>${tot('orders')} orders</small></span><span class="mfig"><small>In</small>${gbp(tot('income'))}</span><span class="mfig"><small>Out</small>${gbp(tot('expenses'))}</span><span class="mfig ${tot('profit') < 0 ? 'neg' : 'pos'}"><small>${tot('profit') < 0 ? 'Loss' : 'Profit'}</small>${gbp(tot('profit'))}</span></div>
+  </div></section>
+  <section class="card"><h3>Add a business expense</h3><p class="small muted">For costs that aren't tied to one order, such as bulk ingredients, equipment or adverts. Costs for one order go in that order instead, so they aren't counted twice.</p>
   <form id="ef" novalidate style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end">
     ${field('exDate', today(), 'Date', 'date')}
     <div class="f"><label for="exCat">Type</label><select id="exCat">${catOpts()}</select></div>
@@ -857,10 +881,11 @@ function viewMoney() {
     <button class="primary" type="submit">Add expense</button>
   </form><p class="err" id="exErr" role="alert" hidden></p></section>
   <section class="stack"><h3>Business expenses in ${esc(name)}</h3>${ex.length ? `<div class="scroll"><table><thead><tr><th>Type</th><th>Date</th><th>Amount</th><th></th></tr></thead><tbody>${ex.map(e => `<tr><td>${esc(e.category || 'Other')}${e.example ? ' <span class="pill">Example</span>' : ''}</td><td>${fmt(e.date, {day: 'numeric', month: 'short'})}</td><td>${gbp(P(e.amount))}</td><td class="exbtns">${e.item && e.item !== e.category ? `<button class="link" data-exmore="${esc(e.id)}" aria-expanded="false">See more</button>` : ''}<button class="link" data-delex="${esc(e.id)}">Remove</button></td></tr>${e.item && e.item !== e.category ? `<tr class="exinfo" id="exi-${esc(e.id)}" hidden><td colspan="4">${esc(e.item)}</td></tr>` : ''}`).join('')}</tbody></table></div>` : '<div class="empty">No business expenses this month.</div>'}</section>
-  <section class="stack"><h3>Orders in ${esc(name)}</h3>${mo.length ? `<div class="scroll"><table><thead><tr><th>Customer</th><th>Event</th><th>Income</th><th>Expenses</th><th>Profit</th></tr></thead><tbody>${mo.map(o => { const s = sums(o); return `<tr class="pick" data-open="${esc(o.id)}" tabindex="0"><td>${esc(o.customerName)}</td><td>${fmt(o.eventDate, {day: 'numeric', month: 'short'})}</td><td>${gbp(s.income)}</td><td>${gbp(s.costs)}</td><td class="${s.profit < 0 ? 'neg' : ''}">${gbp(s.profit)}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">No orders with an event this month.</div>'}</section>${ucHtml}`;
+  <section class="stack"><h3>Orders in ${esc(name)}</h3>${mo.length ? `<div class="scroll"><table><thead><tr><th>Customer</th><th>Date</th><th>Income</th><th>Expenses</th><th>Profit</th></tr></thead><tbody>${mo.map(o => { const s = sums(o); return `<tr class="pick" data-open="${esc(o.id)}" tabindex="0"><td>${esc(o.customerName)}</td><td>${fmt(o.eventDate, {day: 'numeric', month: 'short'})}</td><td>${gbp(s.income)}</td><td>${gbp(s.costs)}</td><td class="${s.profit < 0 ? 'neg' : ''}">${gbp(s.profit)}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">No orders with an event this month.</div>'}</section>${ucHtml}`;
   app.querySelector('#yr').onchange = e => { S.year = e.target.value; S.ym = S.year + S.ym.slice(4); viewMoney(); };
   const ucKeep = () => { const o = app.querySelector('.uc details')?.open; S.ucOpen = true; viewMoney(); if (o) app.querySelector('.uc details').open = true; };
   app.querySelector('#ucBox').addEventListener('toggle', e => { S.ucOpen = e.target.open; });
+  app.querySelectorAll('.jumpOwed').forEach(a => a.onclick = ev => { ev.preventDefault(); app.querySelector('#owedBox').scrollIntoView({behavior: 'smooth', block: 'start'}); });
   app.querySelector('#ucJump').onclick = ev => { ev.preventDefault(); const b = app.querySelector('#ucBox'); b.open = true; S.ucOpen = true; b.scrollIntoView({behavior: 'smooth', block: 'start'}); };
   app.querySelector('#ucPrev').onclick = () => { S.uc = ucShift(S.uc, -1); ucKeep(); };
   app.querySelector('#ucNext').onclick = () => { S.uc = ucShift(S.uc, 1); ucKeep(); };
@@ -878,7 +903,7 @@ function viewMoney() {
     try { S.ym = date.slice(0, 7); S.year = date.slice(0, 4); await S.db.collection('expenses').add({date, item, amount, source: q('oeSrc').value, entryType: q('oeType').value, createdAt: new Date().toISOString()}); toast('Entry added'); }
     catch (x) { err.textContent = "That didn't save. Check your connection and try again."; err.hidden = false; } });
   const csv = async (name, head, rows) => { try { await S.downloads.save({filename: name, data: [head, ...rows].map(r => r.map(csvCell).join(',')).join('\n')}); toast('File saved'); } catch (e) { if (e?.code !== 'declined') toast("That file couldn't be saved here."); } };
-  app.querySelector('#csvO')?.addEventListener('click', () => csv('tinas-orders.csv', ['Event date', 'Customer', 'Email', 'Instagram', 'Phone', 'Status', 'Biscuits', 'Cupcakes', 'Details', 'Colours', 'Allergies', 'Dietary preference', 'Make date', 'Post date', 'Tracking number', 'Delivery or collection', 'Income', 'Expenses', 'Profit', 'Deposit', 'Outstanding'], S.orders.map(o => { const s = sums(o); return [o.eventDate, o.customerName, o.email, o.instagram, o.phone, o.status, o.biscuits ? o.biscuitQty : '', o.cupcakes ? o.cupcakeQty : '', o.details, o.colourScheme, o.allergies, o.dietary, o.makeDate, o.postDate, o.trackingNumber || '', o.fulfilment, s.income / 100, s.costs / 100, s.profit / 100, s.deposit / 100, s.outstanding / 100]; })));
+  app.querySelector('#csvO')?.addEventListener('click', () => csv('tinas-orders.csv', ['Event date', 'Customer', 'Email', 'Instagram', 'Phone', 'Status', 'Biscuits', 'Cupcakes', 'Details', 'Colours', 'Allergies', 'Dietary preference', 'Make date', 'Post date', 'Tracking number', 'Delivery or collection', 'Income', 'Expenses', 'Profit', 'Deposit', 'Outstanding', 'Website order'], S.orders.map(o => { const s = sums(o); return [o.eventDate, o.customerName, o.email, o.instagram, o.phone, o.status, o.biscuits ? o.biscuitQty : '', o.cupcakes ? o.cupcakeQty : '', o.details, o.colourScheme, o.allergies, o.dietary, o.makeDate, o.postDate, o.trackingNumber || '', o.fulfilment, s.income / 100, s.costs / 100, s.profit / 100, s.deposit / 100, s.outstanding / 100, isWeb(o) ? 'Yes' : '']; })));
   app.querySelector('#csvE')?.addEventListener('click', () => csv('tinas-earnings-and-expenses.csv', ['Date', 'What', 'Type', 'Where from', 'Income or expense', 'Amount'], S.expenses.map(e => [e.date, e.item, e.category, e.source || 'Business', e.entryType === 'income' ? 'Income' : 'Expense', e.amount])));
 }
 
@@ -904,14 +929,14 @@ async function calAll(quiet) {
 function calCatchUp() { const last = +calLastOk() || 0; if (S.cal && Date.now() - last > 6 * 3600000) calAll(true); }
 function calNote() {
   if (S.cal || !S.db || S.failed) return '';
-  return `<div class="notice"><span><b>Put your orders in Google Calendar automatically.</b> Make, post, delivery and collection days, with reminders 5 days before and on the day.</span><a class="btn" href="#calendar">Set it up</a></div>`;
+  return `<div class="notice"><span><b>Put your orders in Google Calendar automatically.</b> Make, post, delivery and collection days, with a reminder on the day.</span><a class="btn" href="#calendar">Set it up</a></div>`;
 }
 function newSecret() { const a = new Uint8Array(18); crypto.getRandomValues(a); return Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); }
 function viewCalendar() {
   if (!S.calSecret) { let p = null; try { p = localStorage.getItem('tina-cal-secret'); } catch (e) {}
     S.calSecret = (S.cal && S.cal.secret) || p || newSecret(); try { localStorage.setItem('tina-cal-secret', S.calSecret); } catch (e) {} }
   const code = CAL_SCRIPT.replace('__SECRET__', S.calSecret), on = !!S.cal;
-  app.innerHTML = `<div id="calPage" class="stack">${dataNote().includes('bad') ? dataNote() : ''}<h2>Calendar and email</h2>
+  app.innerHTML = `<div id="calPage" data-on="${on ? 1 : 0}" class="stack">${dataNote().includes('bad') ? dataNote() : ''}<h2>Calendar and email</h2>
   ${on ? `<section class="card" id="mailCard"><h3>Sending emails</h3><p id="mailState" class="small">Checking whether your Google connection can send emails…</p>
     <div id="mailSteps" hidden><p class="small">Your connection needs one update so it can send emails and show your email conversations with each customer. Do this on a computer if you can.</p>
     <ol style="margin:0;padding-left:20px;display:grid;gap:6px" class="small">
@@ -922,9 +947,10 @@ function viewCalendar() {
       <li>Press <b>Deploy</b>, then <b>Manage deployments</b>. Press the pencil, set <b>Version</b> to <b>New version</b>, and press <b>Deploy</b>. Your link stays the same, so there's nothing to paste here.</li>
       <li>Come back and press <b>Check again</b>.</li></ol></div>
     <div class="row"><button type="button" id="mailCheck">Check again</button></div></section>
-  <div class="notice"><span><b>Connected.</b> Every order goes into the <b>Tina's Orders</b> calendar in your Google Calendar by itself: make day, post day, and delivery or collection day and time. Each one pops up a reminder at 8am five days before and at 8am on the day. When you change or cancel an order, the calendar changes too.</span></div>
+  <div class="notice"><span><b>Connected.</b> Every order goes into the <b>Tina's Orders</b> calendar in your Google Calendar by itself: make day, post day, and delivery or collection day and time. Each one pops up a reminder at 8am on the day. When you change or cancel an order, the calendar changes too.</span></div>
   <div class="row"><button class="primary" id="calNow">Update my calendar now</button></div><p class="small muted" id="calMsg" role="status"></p>
-  <details class="card"><summary>Change the connection</summary><div class="stack" style="margin-top:10px">` : `<p>Do this once, on a computer if you can. It takes about 5 minutes. After that, every order goes into your Google Calendar by itself, with reminders 5 days before and on the day, and you can send quote emails from your Gmail straight from the order book.</p>`}
+  ${shopCard()}
+  <details class="card"><summary>Change the connection</summary><div class="stack" style="margin-top:10px">` : `<p>Do this once, on a computer if you can. It takes about 5 minutes. After that, every order goes into your Google Calendar by itself, with a reminder on the day, and you can send quote emails from your Gmail straight from the order book.</p>`}
   <section class="card"><h3>1. Copy your calendar code</h3><p class="small muted">It has your own secret key in it, so keep it to yourself.</p>
     <textarea id="calCode" readonly style="font-family:monospace;font-size:12px;min-height:120px">${esc(code)}</textarea>
     <div class="row"><button id="calCopy" type="button">Copy the code</button></div></section>
@@ -941,10 +967,11 @@ function viewCalendar() {
   ${on ? '<div class="row"><button class="danger" id="calOff" type="button">Stop putting orders in my calendar</button></div></div></details>' : ''}</div>`;
   const q = id => app.querySelector('#' + id);
   const mailCheck = async () => { const st = q('mailState'); if (!st) return; st.textContent = 'Checking…';
-    try { const d = await calPost(S.cal, {action: 'ping'}); const ok = !!(d.mail && d.thread && d.emoji && d.inline && d.pics && d.fresh); q('mailSteps').hidden = ok;
+    try { const d = await calPost(S.cal, {action: 'ping'}); const ok = !!(d.mail && d.thread && d.emoji && d.inline && d.pics && d.fresh && d.brand && d.meta); q('mailSteps').hidden = ok;
       st.innerHTML = ok ? '<b>Ready.</b> Quote emails are sent from your Gmail, from <b>Tina\'s Bespoke Treats</b>. Your payment details picture is only sent when you tick it. Replies follow on in the same email chain as the customer\'s request.' : '<b>One update needed.</b> Follow these steps once.'; }
     catch (x) { st.textContent = "Google didn't answer. Check your connection and press Check again."; } };
   q('mailCheck')?.addEventListener('click', mailCheck); mailCheck();
+  if (on) wireShop(q);
   q('calCopy').onclick = async () => { try { await navigator.clipboard.writeText(code); toast('Code copied'); } catch (e) { q('calCode').select(); toast('Press and hold to copy'); } };
   q('calNow')?.addEventListener('click', async e => { e.target.disabled = true; q('calMsg').textContent = 'Updating…';
     try { await calAll(false); q('calMsg').textContent = 'Your calendar is up to date.'; } catch (x) { q('calMsg').textContent = "That didn't work: " + x.message + '. Check your connection and try again.'; } e.target.disabled = false; });
@@ -968,7 +995,7 @@ function viewCalendar() {
 /* events */
 app.addEventListener('click', async e => {
   const t = e.target.closest('[data-open],[data-enq],[data-ym],[data-exmore],[data-delex],#clearEx'); if (!t) return;
-  if (t.dataset.open) { S.open = t.dataset.open; location.hash = '#order'; }
+  if (t.dataset.open) { S.open = t.dataset.open; S.toPay = !!t.dataset.pay; location.hash = '#order'; }
   if (t.dataset.enq) location.hash = '#enquiry/' + t.dataset.enq;
   else if (t.dataset.ym) { S.ym = t.dataset.ym; viewMoney(); }
   else if (t.dataset.exmore) { const r = document.getElementById('exi-' + t.dataset.exmore); if (r) { r.hidden = !r.hidden; t.textContent = r.hidden ? 'See more' : 'See less'; t.setAttribute('aria-expanded', String(!r.hidden)); } }
@@ -982,8 +1009,9 @@ app.addEventListener('change', e => { if (e.target.id === 'fs') { S.status = e.t
 function go() {
   const r = route();
   if (r === 'new-order') { let d = {}; try { d = JSON.parse(localStorage.getItem(DRAFT)) || {}; } catch (e) {} render(); viewForm(d); window.scrollTo(0, 0); return; }
-  if (r !== 'price') S.enqQuoting = null;
-  if (r === 'price') { render(); viewPrice(); window.scrollTo(0, 0); return; }
+  if (r === 'price') { history.replaceState(null, '', '#delivery'); return go(); } // old link to Price it
+  if (r !== 'delivery') S.enqQuoting = null;
+  if (r === 'delivery') { render(); viewDelivery(); window.scrollTo(0, 0); return; }
   if (r === 'enquiry-new') { render(); viewEnquiryNew(); window.scrollTo(0, 0); return; }
   if (r.startsWith('enquiry/')) S.enqTyping = false;
   if (r === 'calendar') { render(); window.scrollTo(0, 0); return; }
@@ -997,9 +1025,9 @@ const gate = document.getElementById('gate'), shell = [document.querySelector('.
 const showShell = on => { gate.hidden = on; shell.forEach(el => el.hidden = !on); };
 function refDoc(table, id) {
   return {id,
-    set: async data => { const {id: _, ...d} = data; await TB.put(table, id, d); await load(); },
-    update: async patch => { const cur = S[table].find(x => x.id === id) || {}; const {id: _, ...d} = cur; await TB.put(table, id, {...d, ...patch}); await load(); },
-    delete: async () => { await TB.del(table, id); await load(); }};
+    set: async data => { const {id: _, ...d} = data; await TB.put(table, id, d); await load(); if (table === 'orders') syncReviews(); },
+    update: async patch => { const cur = S[table].find(x => x.id === id) || {}; const {id: _, ...d} = cur; await TB.put(table, id, {...d, ...patch}); await load(); if (table === 'orders') syncReviews(); },
+    delete: async () => { await TB.del(table, id); await load(); if (table === 'orders') syncReviews(); }};
 }
 const db = {
   doc: path => { const [t, id] = path.split('/'); return refDoc(t, id); },
@@ -1012,7 +1040,8 @@ async function load() {
     const cfg = e.find(r => r.id === CAL_ID);
     S.cal = cfg && cfg.data && cfg.data.url && cfg.data.secret ? cfg.data : null;
     const pay = e.find(r => r.id === PAY_ID); S.payImage = pay && pay.data && pay.data.path || '';
-    S.orders = o.map(r => ({...r.data, id: r.id})); S.expenses = e.filter(r => r.id !== CAL_ID && r.id !== PAY_ID).map(r => ({...r.data, id: r.id})); S.failed = false;
+    const shop = e.find(r => r.id === SHOP_ID); S.rules = shop && shop.data && Array.isArray(shop.data.rules) ? shop.data.rules : DEFAULT_RULES;
+    S.orders = o.map(r => ({...r.data, id: r.id})); S.expenses = e.filter(r => r.id !== CAL_ID && r.id !== PAY_ID && r.id !== SHOP_ID).map(r => ({...r.data, id: r.id})); S.failed = false;
     await loadEnquiries();
   } catch (x) {
     if (x.status === 401) { await TB.signOut(); S.orders = []; S.expenses = []; S.db = null; showShell(false); return; }
@@ -1020,8 +1049,163 @@ async function load() {
   }
   render();
 }
-async function enter() { S.db = db; showShell(true); go(); await load(); calCatchUp(); }
-document.addEventListener('visibilitychange', async () => { if (!document.hidden && S.db) { await load(); calCatchUp(); } });
+// ---- Website orders card: Stripe link status, and the dates for each product ----
+function shopCard() {
+  const waiting = [...new Set(S.orders.filter(o => o.stripeId && o.needsDates && !o.handedOver).map(o => o.product))];
+  const row = (r, i) => `<div class="card stack shoprule" data-i="${i}" style="padding:12px">
+    <div class="f"><label>Product name has the words</label><input type="text" class="rmatch" value="${esc(r.match || '')}" placeholder="e.g. Christmas"></div>
+    <div class="f"><label>What's in it (short)</label><input type="text" class="rinfo" value="${esc(r.info || '')}" placeholder="e.g. 8 biscuits, 4 piping bags, 2 sprinkle packets"></div>
+    <div class="f"><label>Make day</label><input type="date" class="rmake" value="${esc(r.make || '')}"></div>
+    <div class="f"><label>Posted orders go out on</label><input type="date" class="rpost" value="${esc(r.post || '')}"></div>
+    <div class="f"><label>Collection day</label><input type="date" class="rcollect" value="${esc(r.collect || '')}"></div>
+    <div class="f"><label>Collection time</label><input type="text" class="rtime" value="${esc(r.collectTime || '')}" placeholder="e.g. 1pm to 7pm"></div>
+    <div class="row"><button type="button" class="rdel">Remove</button></div></div>`;
+  return `<section class="card" id="shopCard"><h3>Website orders</h3>
+    <p id="stripeState" class="small">Checking your Stripe link…</p>
+    <p id="stripeLast" class="small muted" role="status"></p>
+    <div id="stripeSteps" hidden class="small"><p>To bring website orders in by themselves, your Google connection needs a read-only key from Stripe. Do this once, on a computer:</p>
+    <ol style="margin:0;padding-left:20px;display:grid;gap:6px">
+      <li>In Stripe, go to <b>Developers</b> → <b>API keys</b> → <b>Create secret key</b>.</li>
+      <li>Choose <b>Building your own integration</b> → <b>Continue</b> → <b>Custom permissions</b>.</li>
+      <li>Leave everything as None, set <b>Checkout Sessions</b> to <b>Read</b>, name it "Order book" and create it. If Stripe emails you a verification link, open it in the same browser you're signed in to Stripe with.</li>
+      <li>Copy the key (it starts <b>rk_live_</b>).</li>
+      <li>In <a href="https://script.google.com/home" target="_blank" rel="noopener">script.google.com</a>, open your calendar project → the cog (<b>Project Settings</b>) → <b>Add script property</b>. Property: <b>STRIPE_KEY</b>, Value: your key. Save.</li>
+      <li>Back in the code, pick <b>setUp</b>, press <b>Run</b> and allow the permissions.</li>
+      <li>Come back and press <b>Check again</b>.</li></ol>
+    <div class="row"><button type="button" id="stripeCheck">Check again</button></div></div>
+    ${waiting.length ? `<div class="notice"><span><b>These need dates:</b> ${waiting.map(esc).join('; ')}. Add a product below with a word from its name, then save.</span></div>` : ''}
+    <h4 style="margin:6px 0 0">Dates for each product</h4>
+    <p class="small muted">Each website order gets the dates of the product it matches, and goes into your calendar with its make day (2 days before it goes out, if you leave Make day empty). Change a date here and orders not yet handed over move too.</p>
+    <div id="shopRules" class="stack">${(S.rules || []).map(row).join('')}</div>
+    <div class="row"><button type="button" id="ruleAdd">Add a product</button><button type="button" class="primary" id="ruleSave">Save dates</button></div>
+    <p class="small muted" id="ruleMsg" role="status"></p></section>`;
+}
+function wireShop(q) {
+  const check = async () => { const st = q('stripeState'); if (!st) return; st.textContent = 'Checking…';
+    try { const d = await calPost(S.cal, {action: 'ping'}); const ok = !!d.stripeKey; q('stripeSteps').hidden = ok;
+      st.innerHTML = ok ? '<b>Linked to Stripe.</b> Paid website orders are added here by themselves, with the customer, what they bought, the address and the dates for that product.' : '<b>Not linked to Stripe yet.</b> Website orders can still be seen in Stripe until you do this once.';
+      if (ok) { const m = q('stripeLast'); if (m) m.textContent = 'Looking for website orders…'; await importStripe(); const r = S.stripeMsg, m2 = q('stripeLast');
+        if (m2 && r) m2.innerHTML = r.ok ? `Last checked just now: <b>${r.found}</b> paid website order${r.found === 1 ? '' : 's'} in Stripe since 1 November${r.added ? `, <b>${r.added} new</b> added` : ', all already in your order book'}.` : `<span class="neg">Stripe didn't answer: ${esc(r.error)}.</span> Try again in a minute. If it keeps happening, tell Claude.`; } }
+    catch (x) { st.textContent = "Google didn't answer. Try again in a moment."; } };
+  q('stripeCheck')?.addEventListener('click', check); check();
+  const read = () => [...app.querySelectorAll('.shoprule')].map(c => ({match: c.querySelector('.rmatch').value.trim(), info: c.querySelector('.rinfo').value.trim(), make: c.querySelector('.rmake').value, post: c.querySelector('.rpost').value,
+    collect: c.querySelector('.rcollect').value, collectTime: c.querySelector('.rtime').value.trim()})).filter(r => r.match);
+  q('ruleAdd').onclick = () => { S.rules = [...read(), {match: '', info: '', make: '', post: '', collect: '', collectTime: ''}]; viewCalendar(); setTimeout(() => { const all = app.querySelectorAll('.rmatch'); all[all.length - 1]?.focus(); }, 0); };
+  app.querySelectorAll('.rdel').forEach(b => b.onclick = () => { b.closest('.shoprule').remove(); });
+  q('ruleSave').onclick = async e => {
+    e.target.disabled = true; q('ruleMsg').textContent = 'Saving…';
+    try {
+      S.rules = read(); await TB.put('expenses', SHOP_ID, {rules: S.rules});
+      const moved = [];
+      for (const o of S.orders.filter(o => o.stripeId && o.datesFromRule && !o.handedOver)) {
+        const nd = ruleDates(o, ruleFor(o.product), ''), {id, ...d} = o;
+        if (nd.makeDate === (o.makeDate || '') && nd.postDate === (o.postDate || '') && nd.collectionDate === (o.collectionDate || '') && nd.collectionTime === (o.collectionTime || '')) continue;
+        if (!(nd.postDate || nd.collectionDate) && (o.postDate || o.collectionDate) && !o.needsDates) continue;
+        await TB.put('orders', id, {...d, ...nd, updatedAt: new Date().toISOString()}); moved.push(id);
+      }
+      await load(); if (moved.length) calSync(S.orders.filter(o => moved.includes(o.id))); importStripe();
+      toast(moved.length ? 'Dates saved. ' + moved.length + ' website order' + (moved.length > 1 ? 's' : '') + ' updated.' : 'Dates saved');
+      viewCalendar();
+    } catch (x) { q('ruleMsg').textContent = "That didn't save. Check your connection and try again."; e.target.disabled = false; }
+  };
+}
+// ---- Website (Stripe) orders ----
+// Paid Stripe checkouts are fetched through your Google script and saved as orders (one per payment, never twice),
+// then they go into your Google Calendar like any other order.
+const STRIPE_FROM = Date.parse('2026-11-01T00:00:00Z');
+// Dates for each product sold on the website. Tina sets these in the order book (Calendar page → Website orders).
+// A rule matches when the Stripe product name contains its words, so one rule can cover a whole range.
+const XMAS = {make: '2026-12-14', post: '2026-12-15', collect: '2026-12-18', collectTime: '1pm to 7pm'};
+// First match wins, so the most specific words come first. "info" is the short "what's in it", as on the website.
+const DEFAULT_RULES = [
+  {match: 'decorating', ...XMAS, info: '8 Christmas biscuits, 4 piping bags of royal icing (beige, red, green and white), 2 packets of festive sprinkles, in a gift box.'},
+  {match: 'paint', ...XMAS, info: '4 biscuits: lined letter biscuits to write to Santa and Christmas biscuits to paint, with edible paint palette, edible pens and a paint brush, activity card and gift box. Each biscuit individually wrapped.'},
+  {match: 'Letter to Santa', ...XMAS, info: 'Lined letter biscuits to write to Santa, with edible pens, in a gift box. Each biscuit individually wrapped.'},
+  {match: 'Christmas', ...XMAS},
+  {match: 'Santa', ...XMAS}
+];
+// Stripe's fee for a standard UK card: 1.5% + 20p (Stripe UK pricing). Premium and non-UK cards cost a little more;
+// the amount can be corrected in the order, and it is then kept.
+const STRIPE_FEE_NOTE = 'Stripe fee (estimated: 1.5% + 20p, standard UK card)';
+const stripeFee = total => (Math.round(Math.round(total * 100) * 0.015 + 20) / 100).toFixed(2);
+const feeLine = total => ({type: 'Card fees (Stripe)', item: STRIPE_FEE_NOTE, amount: stripeFee(total)});
+const isPostage = n => /postage|royal mail|tracked 24|delivery|shipping/i.test(n || '');
+// Valentine's 2027: every Valentine's website order is posted on Thu 11 Feb (made the day before); collections are on 11 or 13 Feb, as the customer chose.
+const VAL_RULE = {match: 'valentine', make: '2027-02-10', post: '2027-02-11', collect: '', collectTime: ''};
+const ruleFor = name => /valentine/i.test(String(name || '')) ? VAL_RULE : (S.rules || []).find(r => r.match && String(name || '').toLowerCase().includes(r.match.trim().toLowerCase()));
+// The dates an order gets from its product's rule (or from a date the customer typed at checkout).
+function ruleDates(o, rule, picked) {
+  const post = o.fulfilment === 'post', r = rule || {};
+  const pd = post ? r.post || picked || '' : '', cd = post ? '' : r.collect || picked || '';
+  const md = (pd || cd) ? (r.make && r.make <= (pd || cd) ? r.make : addDays(pd || cd, -2)) : '';
+  return {makeDate: md, postDate: pd, postTime: '', collectionDate: cd, collectionTime: post ? '' : r.collectTime || '', eventDate: pd || cd, needsDates: !(pd || cd), datesFromRule: true};
+}
+let stripeBusy = false;
+// The same Stripe payment always gets the same order id, so an order can never be added twice.
+async function stripeUuid(sid) {
+  const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('stripe:' + sid)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  return h.slice(0, 8) + '-' + h.slice(8, 12) + '-4' + h.slice(13, 16) + '-8' + h.slice(17, 20) + '-' + h.slice(20, 32);
+}
+let stripeRun = null;
+function importStripe() { if (!stripeRun) stripeRun = importStripeNow().finally(() => { stripeRun = null; }); return stripeRun; }
+async function importStripeNow() {
+  if (!S.cal || S.failed) return;
+  stripeBusy = true;
+  try {
+    const d = await calPost(S.cal, {action: 'stripe', since: STRIPE_FROM});
+    const have = new Set(S.orders.map(o => o.stripeId).filter(Boolean)), added = [];
+    let fixed = 0;
+    // Keep every website order up to date, one save per order:
+    // its product's current dates (unless Tina changed that order's dates by hand), cellophane when posted, and the Stripe fee.
+    const moved = [];
+    for (const o of S.orders.filter(o => o.stripeId)) {
+      const {id, ...rec} = o, patch = {};
+      if (o.datesFromRule && !o.handedOver) {
+        const nd = ruleDates(o, ruleFor(o.product), '');
+        if ((nd.postDate || nd.collectionDate) && !(nd.makeDate === (o.makeDate || '') && nd.postDate === (o.postDate || '') && nd.collectionDate === (o.collectionDate || '') && nd.collectionTime === (o.collectionTime || ''))) { Object.assign(patch, nd); moved.push(id); }
+      }
+      if (o.fulfilment === 'post' && !o.cellophane) patch.cellophane = true;
+      const info = (ruleFor(o.product) || {}).info || ''; if (info && info !== (o.productInfo || '')) patch.productInfo = info;
+      if (!o.stripeFee) { patch.costs = [...(o.costs || []), feeLine((parseFloat(o.price) || 0) + (parseFloat(o.deliveryFee) || 0))]; patch.stripeFee = true; }
+      if (!Object.keys(patch).length) continue;
+      await TB.put('orders', id, {...rec, ...patch, updatedAt: new Date().toISOString()}); fixed++;
+    }
+    if ((d.sessions || []).some(x => !have.has(x.id)) && !S.enqLoaded) { try { await loadEnquiries(); } catch (x) {} }
+    for (const x of d.sessions || []) {
+      if (have.has(x.id)) continue;
+      const goods = x.items.filter(i => !isPostage(i.name)), carriage = x.items.filter(i => isPostage(i.name));
+      const items = goods.map(i => i.qty + ' × ' + i.name).join(', ') || 'Website order';
+      const fee = x.shipping + carriage.reduce((t, i) => t + (i.total || 0), 0);
+      const post = !!x.address || carriage.length > 0, paid = new Date(x.created).toISOString();
+      const df = x.fields.find(f => /date/i.test(f.label) && f.value), pt = df && Date.parse(df.value + ' 12:00');
+      const meta = x.meta || {}, picked = /^\d{4}-\d{2}-\d{2}$/.test(meta.date || '') ? meta.date : pt ? new Date(pt).toISOString().slice(0, 10) : '';
+      const base = {customerName: x.name || x.email || 'Website customer', email: x.email, phone: x.phone, product: items, stripeId: x.id, source: 'Website (Stripe)',
+        details: ['Paid online through Stripe on ' + fmt(paid.slice(0, 10)) + '.', ...carriage.map(i => i.name), ...x.fields.filter(f => f.value).map(f => f.label + ': ' + f.value)].join('\n'),
+        price: (x.total - fee).toFixed(2), deliveryFee: fee ? fee.toFixed(2) : '', balancePaid: true, balancePaidDate: paid.slice(0, 10),
+        fulfilment: post ? 'post' : meta.method === 'delivery' ? 'delivery' : 'collection', deliveryAddress: x.address, status: 'Confirmed', createdAt: paid, updatedAt: new Date().toISOString()};
+      // The full order the customer filled in on the website (words, colours, shapes, wrapping, allergies…) is saved as an enquiry
+      // just before they pay; its id comes back from Stripe, so copy every answer into the order.
+      const enq = meta.enquiry_id && (S.enquiries || []).find(e => e.id === meta.enquiry_id);
+      if (enq) {
+        const groups = (enq.answers || []).filter(g => g && g.rows && !/^customer$/i.test(g.title || ''));
+        base.details = 'FULL ORDER FROM THE WEBSITE\n' + groups.map(g => (g.title ? g.title.toUpperCase() + '\n' : '') + g.rows.filter(r => r && r[1] !== '' && r[1] != null).map(r => r[0] + ': ' + r[1]).join('\n')).join('\n\n') + '\n\n' + base.details;
+        base.enquiryId = enq.id; base.phone = base.phone || enq.phone || ''; base.customerName = enq.name || base.customerName;
+        if (!base.deliveryAddress) { const addr = groups.flatMap(g => g.rows).find(r => /address/i.test(r[0] || '')); if (addr) base.deliveryAddress = addr[1]; }
+      }
+      const o = {...base, ...ruleDates(base, ruleFor(items), picked), costs: [feeLine(x.total)], stripeFee: true, cellophane: post, productInfo: (ruleFor(items) || {}).info || ''};
+      const oid = await stripeUuid(x.id);
+      await TB.put('orders', oid, o);
+      if (enq) { try { await TB.patchRow('enquiries', enq.id, {order_id: oid, status: 'confirmed', updated_at: new Date().toISOString()}); enq.order_id = oid; enq.status = 'confirmed'; } catch (x) {} }
+      added.push(o);
+    }
+    if (fixed && !added.length) { await load(); if (moved.length) calSync(S.orders.filter(o => moved.includes(o.id))); }
+    if (added.length) { await load(); for (const a of added) { const fresh = S.orders.find(x => x.stripeId === a.stripeId); if (fresh) await sendThanks(fresh); } if (moved.length) calSync(S.orders.filter(o => moved.includes(o.id))); calSync(S.orders.filter(o => added.some(a => a.stripeId === o.stripeId))); toast(added.length + ' new website order' + (added.length > 1 ? 's' : '') + ' added from Stripe' + (added.some(o => o.needsDates) ? '. One needs dates: see Calendar → Website orders' : '')); }
+    S.stripeMsg = {ok: true, at: Date.now(), found: (d.sessions || []).length, added: added.length};
+  } catch (e) { S.stripeMsg = {ok: false, at: Date.now(), error: e.message}; /* no Stripe key yet, or offline: try again next time */ }
+  finally { stripeBusy = false; }
+}
+async function enter() { S.db = db; showShell(true); go(); await load(); calCatchUp(); await importStripe(); syncReviews(); }
+document.addEventListener('visibilitychange', async () => { if (!document.hidden && S.db) { await load(); calCatchUp(); await importStripe(); syncReviews(); } });
 document.getElementById('out').onclick = async () => { await TB.signOut(); location.reload(); };
 document.getElementById('login').addEventListener('submit', async ev => {
   ev.preventDefault();
