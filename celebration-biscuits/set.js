@@ -376,7 +376,7 @@
     form.hidden = true; $("setSummary").hidden = true; $("pbBar").hidden = true;
     $("setDoneTitle").textContent = "Thank you, your order is confirmed! 💜";
     $("setDoneText").textContent = "Your payment went through and your receipt is on its way by email. I'll be in touch about collection or delivery.";
-    $("setDone").hidden = false;
+    $("setDone").hidden = false; setTimeout(function () { $("setDone").scrollIntoView({ block: "center" }); }, 80);
     if (window.gtag) gtag("event", "purchase", { item_category: "Celebration sets", currency: "GBP" });
   }
 })();
