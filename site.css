@@ -422,3 +422,6 @@ h1 em,h2 em{font-style:normal;color:var(--lilac-text)}
 .st-slot{display:grid;gap:4px;font-size:13px;color:var(--muted)}
 .st-slot textarea{font:700 16px/1.35 var(--body);letter-spacing:.06em;text-transform:uppercase;text-align:center;border:1.5px solid var(--lilac-line);border-radius:12px;padding:8px;resize:none;background:#fff;color:var(--ink)}
 .st-slot textarea:focus{border-color:var(--purple);outline:2px solid var(--lilac-soft)}
+
+/* Bigger tap areas for small links on phones and tablets */
+@media (pointer:coarse){.n-link{min-height:44px}footer a,.foot a{display:inline-flex;align-items:center;min-height:40px}}
