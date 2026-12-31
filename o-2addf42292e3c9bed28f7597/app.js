@@ -1170,6 +1170,7 @@ async function importStripeNow() {
       if (!Object.keys(patch).length) continue;
       await TB.put('orders', id, {...rec, ...patch, updatedAt: new Date().toISOString()}); fixed++;
     }
+    if ((d.sessions || []).some(x => !have.has(x.id)) && !S.enqLoaded) { try { await loadEnquiries(); } catch (x) {} }
     for (const x of d.sessions || []) {
       if (have.has(x.id)) continue;
       const goods = x.items.filter(i => !isPostage(i.name)), carriage = x.items.filter(i => isPostage(i.name));
@@ -1182,8 +1183,19 @@ async function importStripeNow() {
         details: ['Paid online through Stripe on ' + fmt(paid.slice(0, 10)) + '.', ...carriage.map(i => i.name), ...x.fields.filter(f => f.value).map(f => f.label + ': ' + f.value)].join('\n'),
         price: (x.total - fee).toFixed(2), deliveryFee: fee ? fee.toFixed(2) : '', balancePaid: true, balancePaidDate: paid.slice(0, 10),
         fulfilment: post ? 'post' : meta.method === 'delivery' ? 'delivery' : 'collection', deliveryAddress: x.address, status: 'Confirmed', createdAt: paid, updatedAt: new Date().toISOString()};
+      // The full order the customer filled in on the website (words, colours, shapes, wrapping, allergies…) is saved as an enquiry
+      // just before they pay; its id comes back from Stripe, so copy every answer into the order.
+      const enq = meta.enquiry_id && (S.enquiries || []).find(e => e.id === meta.enquiry_id);
+      if (enq) {
+        const groups = (enq.answers || []).filter(g => g && g.rows && !/^customer$/i.test(g.title || ''));
+        base.details = 'FULL ORDER FROM THE WEBSITE\n' + groups.map(g => (g.title ? g.title.toUpperCase() + '\n' : '') + g.rows.filter(r => r && r[1] !== '' && r[1] != null).map(r => r[0] + ': ' + r[1]).join('\n')).join('\n\n') + '\n\n' + base.details;
+        base.enquiryId = enq.id; base.phone = base.phone || enq.phone || ''; base.customerName = enq.name || base.customerName;
+        if (!base.deliveryAddress) { const addr = groups.flatMap(g => g.rows).find(r => /address/i.test(r[0] || '')); if (addr) base.deliveryAddress = addr[1]; }
+      }
       const o = {...base, ...ruleDates(base, ruleFor(items), picked), costs: [feeLine(x.total)], stripeFee: true, cellophane: post, productInfo: (ruleFor(items) || {}).info || ''};
-      await TB.put('orders', await stripeUuid(x.id), o);
+      const oid = await stripeUuid(x.id);
+      await TB.put('orders', oid, o);
+      if (enq) { try { await TB.patchRow('enquiries', enq.id, {order_id: oid, status: 'confirmed', updated_at: new Date().toISOString()}); enq.order_id = oid; enq.status = 'confirmed'; } catch (x) {} }
       added.push(o);
     }
     if (fixed && !added.length) { await load(); if (moved.length) calSync(S.orders.filter(o => moved.includes(o.id))); }
