@@ -70,6 +70,15 @@
   // Price per pack can depend on the chosen shape (small shapes cost less): SET.shapePrices = {"Carrot": 3, ...}.
   function unitPrice() { var p = SET.shapePrices && SET.shapePrices[val("shape")]; return p != null ? p : SET.mixEach; }
   function custOn() { return SET.custom ? (SET.custom.field ? (val(SET.custom.field) === SET.custom.value ? 1 : 0) : mixCounts()[SET.custom.index]) : 0; }
+  // Group box (SET.group = { biscuit, icing, sprinkle, minSpend }): people × biscuits each, plus icing bags and sprinkle bags.
+  function groupBox() {
+    if (!SET.group) return null;
+    var n = function (k) { return Math.max(0, parseInt(val(k), 10) || 0); }, g = { people: n("people"), each: n("perPerson"), icing: n("icingBags"), sprinkles: n("sprinkleBags") };
+    g.biscuits = g.people * g.each;
+    g.cost = g.biscuits * SET.group.biscuit + g.icing * SET.group.icing + g.sprinkles * SET.group.sprinkle;
+    g.spend = g.cost + (custOn() ? SET.custom.fee : 0);
+    return g;
+  }
   function mixText() { var c = mixCounts(); return c ? SET.mix.map(function (m, i) { return c[i] + " × " + m; }).join(", ") : ""; }
   // Per-biscuit wording boxes (SET.slots = [{ name, n, lines, chars, eg }])
   if (SET.slots && $("slots")) {
@@ -128,11 +137,18 @@
     var method = val("method"), lines = [], tbc = [];
     var tier = SET.sizes ? (SET.sizes.filter(function (z) { return z[0] === (parseInt(val("size"), 10) || 0); })[0] || SET.sizes[0]) : null;
     var mq = SET.mix ? mixCounts().reduce(function (a, b) { return a + b; }, 0) : 0;
-    var q = SET.each ? Math.max(0, parseInt(val("qty"), 10) || 0) : SET.mix ? mq : tier ? tier[0] : (SET.count || 0), total = SET.each ? q * SET.each : SET.mix ? (mq >= SET.min ? (SET.base ? SET.base[1] + (mq - SET.base[0]) * SET.extra : Math.round(mq * unitPrice() * 100) / 100) : 0) : tier ? tier[1] : SET.price;
+    var gb = groupBox();
+    var q = gb ? gb.biscuits : SET.each ? Math.max(0, parseInt(val("qty"), 10) || 0) : SET.mix ? mq : tier ? tier[0] : (SET.count || 0), total = gb ? gb.cost : SET.each ? q * SET.each : SET.mix ? (mq >= SET.min ? (SET.base ? SET.base[1] + (mq - SET.base[0]) * SET.extra : Math.round(mq * unitPrice() * 100) / 100) : 0) : tier ? tier[1] : SET.price;
     if (SET.mix) {
       var mPost = q >= SET.min && q <= 50, mpr = form.querySelector('input[name="method"][value="post"]');
       if (mpr) { mpr.disabled = !mPost && q >= SET.min; mpr.closest("label").classList.toggle("off", mpr.disabled); if (mpr.disabled && mpr.checked) { form.querySelector('input[name="method"][value="collection"]').checked = true; method = "collection"; } }
       $("qtyHint").textContent = q < SET.min ? (SET.mixUnit ? "You have " + q + " " + SET.mixUnit + (q === 1 ? "" : "s") : "Your box has " + q + " biscuit" + (q === 1 ? "" : "s")) + ". The minimum is " + SET.min + "." : (SET.mixUnit ? "You have " + q + " " + SET.mixUnit + "s" : "Your box has " + q + " biscuits") + ": " + money(total) + "." + (q > 50 ? " Boxes over 50 can't be posted." : "");
+    }
+    if (gb) {
+      var gpr = form.querySelector('input[name="method"][value="post"]');
+      if (gpr) { gpr.disabled = q > 50; gpr.closest("label").classList.toggle("off", gpr.disabled); if (gpr.disabled && gpr.checked) { form.querySelector('input[name="method"][value="collection"]').checked = true; method = "collection"; } }
+      $("qtyHint").textContent = q + " biscuit" + (q === 1 ? "" : "s") + " in your box." + (q > 50 ? " Boxes over 50 biscuits can't be posted, so please choose collection or hand delivery." : "");
+      $("spendHint").textContent = gb.spend < SET.group.minSpend ? "Your box is " + money(gb.spend) + " so far. The minimum spend is " + money(SET.group.minSpend) + ", so please add " + money(SET.group.minSpend - gb.spend) + " more." : "Your box is " + money(gb.spend) + ", before any delivery.";
     }
     if ($("artWrap")) $("artWrap").hidden = val("design") !== "My own artwork";
     form._qty = q;
@@ -152,13 +168,17 @@
     if (dateEl.value && dateEl.value < min) dateEl.value = "";
     $("dateHint").textContent = "The earliest date you can choose is " + nice(min) + ", as this set needs at least " + Math.round(LEAD_DAYS / 7) + " weeks’ notice.";
     $("dateLabel").textContent = method === "delivery" ? "Delivery date" : method === "post" ? "Date you need them by" : "Collection date";
-    if (SET.each) lines.push([q + " " + SET.unit + (q === 1 ? "" : "s") + " (" + money(SET.each) + " each)", money(total)]);
+    if (gb) {
+      lines.push([q + " biscuit" + (q === 1 ? "" : "s") + " (" + gb.people + " people × " + gb.each + ")", money(q * SET.group.biscuit)]);
+      lines.push([gb.icing + " royal icing bag" + (gb.icing === 1 ? "" : "s"), money(gb.icing * SET.group.icing)]);
+      lines.push([gb.sprinkles + " sprinkle bag" + (gb.sprinkles === 1 ? "" : "s"), money(gb.sprinkles * SET.group.sprinkle)]);
+    } else if (SET.each) lines.push([q + " " + SET.unit + (q === 1 ? "" : "s") + " (" + money(SET.each) + " each)", money(total)]);
     else if (SET.mix) lines.push([SET.name + ", " + q + (SET.mixUnit ? " " + SET.mixUnit + (q === 1 ? "" : "s") : " biscuits") + (SET.mixEach ? " (" + money(unitPrice()) + " each)" : ""), q >= SET.min ? money(total) : "Add " + (SET.min - q) + " more"]);
     else if (tier) lines.push([SET.name + ", " + q + " biscuits" + (val("design") === "My own artwork" ? ", your own artwork" : ""), money(total)]);
     else lines.push([SET.name + (val("childName") ? " for " + val("childName") : "") + (val("age") ? ", number " + val("age") : ""), money(SET.price)]);
     var cust = custOn();
     if ($("customWrap")) $("customWrap").hidden = !cust;
-    if (cust) { var cn = Math.max(1, parseInt(val("customCount"), 10) || 1), cf = cn * SET.custom.fee; lines.push(["New cutter" + (cn > 1 ? "s × " + cn : "") + " for your other shape" + (cn > 1 ? "s" : ""), money(cf)]); total += cf; }
+    if (cust) { var cn = Math.max(1, parseInt(val("customCount"), 10) || 1), cf = cn * SET.custom.fee; lines.push([SET.custom.label || "New cutter" + (cn > 1 ? "s × " + cn : "") + " for your other shape" + (cn > 1 ? "s" : ""), money(cf)]); total += cf; }
     if (form.elements.finish) lines.push([val("finish") === "None" ? "No metallic finish" : "Initials finished in " + val("finish").toLowerCase(), "Included"]);
     if (form.elements.textColour) lines.push(["Names piped in " + (val("textColour") || "red").toLowerCase(), "Included"]);
     if (SET.fixed) { lines.push([SET.fixed[0], money(SET.fixed[1])]); total += SET.fixed[1]; }
@@ -208,6 +228,13 @@
       if (SET.message) { if (!val("message")) need.push(["message", SET.messageNeed || "the names and date for your stamp"]); }
       else if (!val("names")) need.push(["names", "the names for your biscuits"]);
       if (SET.bows && (val("bow") === "custom" ? !val("bowCustom") : !val("bow"))) need.push([val("bow") === "custom" ? "bowCustom" : "bow", "your bow colour"]);
+    } else if (SET.group) { var g0 = groupBox();
+      if (!g0.people) need.push(["people", "how many people"]);
+      if (!g0.each) need.push(["perPerson", "how many biscuits each"]);
+      if (g0.biscuits && g0.spend < SET.group.minSpend) need.push(["people", money(SET.group.minSpend - g0.spend) + " more to reach the " + money(SET.group.minSpend) + " minimum spend"]);
+      if (custOn() && !val("customShape")) need.push(["customShape", "what you’d like for your custom shape"]);
+      if (g0.icing && !val("icingColours")) need.push(["icingColours", "your icing colours"]);
+      (SET.required || []).forEach(function (r) { if (!val(r[0])) need.push(r); });
     } else if (SET.mix) { if (form._qty < SET.min) need.push(["mix_0", "at least " + SET.min + " " + (SET.mixUnit ? SET.mixUnit + "s" : "biscuits in your box") + " (you have " + form._qty + ")"]);
       if (custOn() && !val("customShape")) need.push(["customShape", "which other shape you’d like"]);
       (SET.required || []).forEach(function (r) { if (!val(r[0])) need.push(r); });
@@ -255,7 +282,7 @@
     var methodName = method === "collection" ? "Collection from Edmonton N9 at " + val("collectTime") : method === "post" ? "Royal Mail Tracked 24 (postage & packaging)" : "Hand delivery to " + deliv.dest.postcode + ", " + val("slot");
     var groups = [
       { title: SET.name, rows: SET.each ? [["Set", SET.contents], ["Quantity", form._qty + " biscuits"]].concat(SET.message ? [[SET.messageLabel || "Stamp wording", val("message")], ["Bow", (val("bow") === "custom" ? val("bowCustom") : val("bow")) + ", " + val("bowStyle")]].concat(form.elements.finish ? [["Finish", val("finish")]] : []) : [["Names", val("names")], ["Colour of names", val("textColour") || "Red"]]).concat([["Notes", val("notes") || "None"]])
-        : [["Set", SET.contents]].concat(SET.noName && !val("childName") ? [] : [[SET.nameLabel || "Name on the biscuits", val("childName") || "Not given"]]).concat(form.elements.age ? [["Age", val("age")]] : []).concat(SET.mix ? [["Your box", mixText()], ["Total", form._qty + " " + (SET.mixUnit ? SET.mixUnit + "s" : "biscuits")]] : []).concat((SET.fields || []).filter(function (f) { return val(f[0]); }).map(function (f) { return [f[1], val(f[0])]; })).concat(SET.sizes ? [["Box size", form._qty + " biscuits"]] : []).concat(SET.artwork ? [["Design", val("design") || "Set design"]].concat(val("design") === "My own artwork" ? [["Artwork notes", val("artNote") || "None"], ["Artwork files", artFiles.length ? artFiles.length + " uploaded (see files)" : "None, customer will send"]] : []) : []).concat(SET.slots ? [["Wording", slotText()]] : []).concat(form.elements.pearls ? [["Pearls", val("pearls")]] : []).concat(SET.bows ? [["Bow", (val("bow") || "White") + ", " + (val("bowStyle") || "bow on top")]] : []).concat([["Notes", val("notes") || "None"]]) },
+        : [["Set", SET.contents]].concat(SET.noName && !val("childName") ? [] : [[SET.nameLabel || "Name on the biscuits", val("childName") || "Not given"]]).concat(form.elements.age ? [["Age", val("age")]] : []).concat(SET.mix ? [["Your box", mixText()], ["Total", form._qty + " " + (SET.mixUnit ? SET.mixUnit + "s" : "biscuits")]] : []).concat(SET.group ? [["Your box", groupBox().people + " people, " + groupBox().each + " biscuits each (" + form._qty + " biscuits), " + groupBox().icing + " royal icing bags, " + groupBox().sprinkles + " sprinkle bags"]] : []).concat((SET.fields || []).filter(function (f) { return val(f[0]); }).map(function (f) { return [f[1], val(f[0])]; })).concat(SET.sizes ? [["Box size", form._qty + " biscuits"]] : []).concat(SET.artwork ? [["Design", val("design") || "Set design"]].concat(val("design") === "My own artwork" ? [["Artwork notes", val("artNote") || "None"], ["Artwork files", artFiles.length ? artFiles.length + " uploaded (see files)" : "None, customer will send"]] : []) : []).concat(SET.slots ? [["Wording", slotText()]] : []).concat(form.elements.pearls ? [["Pearls", val("pearls")]] : []).concat(SET.bows ? [["Bow", (val("bow") || "White") + ", " + (val("bowStyle") || "bow on top")]] : []).concat([["Notes", val("notes") || "None"]]) },
       { title: "Getting the order", rows: [["Method", methodName], ["Date", nice(val("date"))]].concat(method === "post" ? [["Postal address", val("postAddress")]] : []).concat(method === "delivery" ? [["Delivery address", val("address")], ["Delivery estimate", "About " + Math.round(form._deliv.miles) + " miles there and back, about " + form._deliv.mins + " mins each way" + (form._deliv.zone ? ", congestion zone (after 8pm)" : "")]] : []) },
       { title: "Price", rows: form._lines.concat([["Total", money(form._total)]]) },
       { title: "Customer", rows: [["Name", val("name")], ["Email", val("email")], ["Phone", val("phone")], ["Allergies or notes", val("notes") || "None"]] }
@@ -267,7 +294,7 @@
         var ru = await fetch(CFG.supabase + "/storage/v1/object/enquiry-uploads/" + fpath, { method: "POST", headers: { apikey: CFG.key, "Content-Type": artFiles[fi].type || "application/octet-stream", "x-upsert": "false" }, body: artFiles[fi] });
         if (ru.ok) uploaded.push({ path: fpath, name: artFiles[fi].name, label: "Artwork " + (fi + 1) }); } catch (e) {}
     }
-    var raw = { product: "set", set: SET.id, mix: mixText(), fields: (SET.fields || []).reduce(function (o, f) { o[f[0]] = val(f[0]); return o; }, {}), finish: val("finish"), size: SET.sizes ? form._qty : null, design: val("design"), artNote: val("artNote"), wording: slotText(), pearls: val("pearls"), qty: form._qty, message: val("message"), bow: val("bow") === "custom" ? val("bowCustom") : val("bow"), bowStyle: val("bowStyle"), names: val("names"), textColour: val("textColour"), postAddress: val("postAddress"), childName: val("childName"), age: val("age"), method: method, collectTime: val("collectTime"), slot: val("slot"), postcode: val("postcode"), address: val("address"), date: val("date"), priceTotal: form._total, notes: val("notes") };
+    var raw = { product: "set", set: SET.id, mix: mixText(), group: groupBox(), fields: (SET.fields || []).reduce(function (o, f) { o[f[0]] = val(f[0]); return o; }, {}), finish: val("finish"), size: SET.sizes ? form._qty : null, design: val("design"), artNote: val("artNote"), wording: slotText(), pearls: val("pearls"), qty: form._qty, message: val("message"), bow: val("bow") === "custom" ? val("bowCustom") : val("bow"), bowStyle: val("bowStyle"), names: val("names"), textColour: val("textColour"), postAddress: val("postAddress"), childName: val("childName"), age: val("age"), method: method, collectTime: val("collectTime"), slot: val("slot"), postcode: val("postcode"), address: val("address"), date: val("date"), priceTotal: form._total, notes: val("notes") };
     var record = { id: id, source: "website", status: "new", name: val("name"), email: val("email"), phone: val("phone"),
       product: "Custom biscuits", event: SET.name, date_needed: val("date") || null, budget: money(form._total), answers: groups, files: uploaded, raw: raw };
     var ok = await save(record, "Order 🍪 - " + record.name + " (" + SET.name + ")", groups);
@@ -275,7 +302,7 @@
     if (ok === "saved" && CFG.checkout) {
       btn.textContent = "Opening secure checkout…";
       try {
-        var r3 = await fetch(CFG.checkout, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ product: "set", set: SET.id, id: id, qty: form._qty, mix: mixCounts(), customCount: val("customCount"), shape: val("shape"), size: SET.sizes ? form._qty : null, design: val("design"), bow: !!SET.bows, childName: val("childName"), age: val("age"), method: method, postcode: val("postcode"), slot: val("slot"), date: val("date"), name: val("name"), email: val("email") }) });
+        var r3 = await fetch(CFG.checkout, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ product: "set", set: SET.id, id: id, qty: form._qty, mix: mixCounts(), group: groupBox(), custom: custOn(), customCount: val("customCount"), shape: val("shape"), size: SET.sizes ? form._qty : null, design: val("design"), bow: !!SET.bows, childName: val("childName"), age: val("age"), method: method, postcode: val("postcode"), slot: val("slot"), date: val("date"), name: val("name"), email: val("email") }) });
         var c = await r3.json();
         if (c.url) {
           if (window.gtag) gtag("event", "begin_checkout", { item_category: "Celebration sets", value: form._total, currency: "GBP" });
@@ -301,7 +328,7 @@
     if (need.length) { alertMsg($("altErr"), "Please add " + need.join(", ") + "."); return; }
     $("altErr").hidden = true;
     var btn = this; btn.disabled = true; btn.textContent = "Sending…";
-    var groups = [{ title: "Change request: " + SET.name, rows: [["Based on", SET.name + " (" + SET.contents + ", " + money(SET.price) + ")"], ["What they'd like different", g("change")], ["Date needed", g("altDate") ? nice(g("altDate")) : "Not given"]] },
+    var groups = [{ title: "Change request: " + SET.name, rows: [["Based on", SET.name + " (" + SET.contents + (SET.price ? ", " + money(SET.price) : "") + ")"], ["What they'd like different", g("change")], ["Date needed", g("altDate") ? nice(g("altDate")) : "Not given"]] },
       { title: "Customer", rows: [["Name", g("altName")], ["Email", g("altEmail")], ["Phone", g("altPhone") || "Not given"]] }];
     var record = { id: uuid(), source: "website", status: "new", name: g("altName"), email: g("altEmail"), phone: g("altPhone"),
       product: "Custom biscuits", event: SET.name + " (changes)", date_needed: g("altDate") || null, budget: "To quote", answers: groups, files: [], raw: { product: "set-change", set: SET.id, change: g("change") } };
