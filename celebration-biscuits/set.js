@@ -66,6 +66,8 @@
   function drawArt() { $("artList").innerHTML = artFiles.map(function (f, i) { return '<li><span>' + esc(f.name) + '</span><button type="button" data-i="' + i + '">Remove</button></li>'; }).join(""); }
   // Build-your-own box (SET.mix = [names], SET.base = [count, price], SET.extra = price per biscuit above/below base)
   function mixCounts() { return SET.mix ? SET.mix.map(function (m, i) { return Math.max(0, parseInt(val("mix_" + i), 10) || 0); }) : null; }
+  // Custom/other shape fee: either a count box in the mix (SET.custom.index) or a drop-down choice (SET.custom.field = value).
+  function custOn() { return SET.custom ? (SET.custom.field ? (val(SET.custom.field) === SET.custom.value ? 1 : 0) : mixCounts()[SET.custom.index]) : 0; }
   function mixText() { var c = mixCounts(); return c ? SET.mix.map(function (m, i) { return c[i] + " × " + m; }).join(", ") : ""; }
   // Per-biscuit wording boxes (SET.slots = [{ name, n, lines, chars, eg }])
   if (SET.slots && $("slots")) {
@@ -152,7 +154,7 @@
     else if (SET.mix) lines.push([SET.name + ", " + q + (SET.mixUnit ? " " + SET.mixUnit + (q === 1 ? "" : "s") : " biscuits") + (SET.mixEach ? " (" + money(SET.mixEach) + " each)" : ""), q >= SET.min ? money(total) : "Add " + (SET.min - q) + " more"]);
     else if (tier) lines.push([SET.name + ", " + q + " biscuits" + (val("design") === "My own artwork" ? ", your own artwork" : ""), money(total)]);
     else lines.push([SET.name + (val("childName") ? " for " + val("childName") : "") + (val("age") ? ", number " + val("age") : ""), money(SET.price)]);
-    var cust = SET.custom ? mixCounts()[SET.custom.index] : 0;
+    var cust = custOn();
     if ($("customWrap")) $("customWrap").hidden = !cust;
     if (cust) { var cn = Math.max(1, parseInt(val("customCount"), 10) || 1), cf = cn * SET.custom.fee; lines.push(["New cutter" + (cn > 1 ? "s × " + cn : "") + " for your other shape" + (cn > 1 ? "s" : ""), money(cf)]); total += cf; }
     if (form.elements.finish) lines.push([val("finish") === "None" ? "No metallic finish" : "Initials finished in " + val("finish").toLowerCase(), "Included"]);
@@ -205,7 +207,7 @@
       else if (!val("names")) need.push(["names", "the names for your biscuits"]);
       if (SET.bows && (val("bow") === "custom" ? !val("bowCustom") : !val("bow"))) need.push([val("bow") === "custom" ? "bowCustom" : "bow", "your bow colour"]);
     } else if (SET.mix) { if (form._qty < SET.min) need.push(["mix_0", "at least " + SET.min + " " + (SET.mixUnit ? SET.mixUnit + "s" : "biscuits in your box") + " (you have " + form._qty + ")"]);
-      if (SET.custom && mixCounts()[SET.custom.index] && !val("customShape")) need.push(["customShape", "a description of your custom shape"]);
+      if (custOn() && !val("customShape")) need.push(["customShape", "which other shape you’d like"]);
       (SET.required || []).forEach(function (r) { if (!val(r[0])) need.push(r); });
     } else if (SET.artwork && val("design") === "My own artwork" && !artFiles.length && !val("artNote")) { need.push(["artFiles", "your artwork (add a file, or tell me about it)"]);
     } else if (SET.slots) {
@@ -271,7 +273,7 @@
     if (ok === "saved" && CFG.checkout) {
       btn.textContent = "Opening secure checkout…";
       try {
-        var r3 = await fetch(CFG.checkout, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ product: "set", set: SET.id, id: id, qty: form._qty, mix: mixCounts(), customCount: val("customCount"), size: SET.sizes ? form._qty : null, design: val("design"), bow: !!SET.bows, childName: val("childName"), age: val("age"), method: method, postcode: val("postcode"), slot: val("slot"), date: val("date"), name: val("name"), email: val("email") }) });
+        var r3 = await fetch(CFG.checkout, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ product: "set", set: SET.id, id: id, qty: form._qty, mix: mixCounts(), customCount: val("customCount"), shape: val("shape"), size: SET.sizes ? form._qty : null, design: val("design"), bow: !!SET.bows, childName: val("childName"), age: val("age"), method: method, postcode: val("postcode"), slot: val("slot"), date: val("date"), name: val("name"), email: val("email") }) });
         var c = await r3.json();
         if (c.url) {
           if (window.gtag) gtag("event", "begin_checkout", { item_category: "Celebration sets", value: form._total, currency: "GBP" });
