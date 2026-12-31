@@ -154,7 +154,7 @@
     else lines.push([SET.name + (val("childName") ? " for " + val("childName") : "") + (val("age") ? ", number " + val("age") : ""), money(SET.price)]);
     var cust = SET.custom ? mixCounts()[SET.custom.index] : 0;
     if ($("customWrap")) $("customWrap").hidden = !cust;
-    if (cust) { var cn = Math.max(1, parseInt(val("customCount"), 10) || 1), cf = cn * SET.custom.fee; lines.push(["Custom cutter" + (cn > 1 ? "s × " + cn : "") + " for your shape" + (cn > 1 ? "s" : ""), money(cf)]); total += cf; }
+    if (cust) { var cn = Math.max(1, parseInt(val("customCount"), 10) || 1), cf = cn * SET.custom.fee; lines.push(["New cutter" + (cn > 1 ? "s × " + cn : "") + " for your other shape" + (cn > 1 ? "s" : ""), money(cf)]); total += cf; }
     if (form.elements.finish) lines.push([val("finish") === "None" ? "No metallic finish" : "Initials finished in " + val("finish").toLowerCase(), "Included"]);
     if (form.elements.textColour) lines.push(["Names piped in " + (val("textColour") || "red").toLowerCase(), "Included"]);
     if (SET.fixed) { lines.push([SET.fixed[0], money(SET.fixed[1])]); total += SET.fixed[1]; }
