@@ -425,3 +425,6 @@ h1 em,h2 em{font-style:normal;color:var(--lilac-text)}
 
 /* Bigger tap areas for small links on phones and tablets */
 @media (pointer:coarse){.n-link{min-height:44px}footer a,.foot a{display:inline-flex;align-items:center;min-height:40px}}
+.pb-step>*,.pb-field{min-width:0}.pb-field input,.pb-field select,.pb-field textarea{min-width:0;max-width:100%;box-sizing:border-box}
+.pb-sub{min-width:0;box-sizing:border-box;max-width:100%}.pb-sub>*{min-width:0}
+.pb-form .hint,.pb-form .pb-warn{overflow-wrap:anywhere}

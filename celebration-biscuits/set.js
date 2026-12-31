@@ -16,7 +16,7 @@
   var LEAD_DAYS = SET.leadDays || 14;            // earliest date: 2 weeks from today
   var MAX_DRIVE_MINS = SET.maxDriveMins || 60;   // max 2 hours there and back = 1 hour each way
   var ZONE_SLOT = "After 8pm (8pm to 9.30pm)";   // congestion zone deliveries are evening only
-  var BLOCKED_DAYS = { "2026-12-24": "Christmas Eve", "2026-12-25": "Christmas Day", "2026-12-31": "New Year's Eve", "2027-01-01": "New Year's Day", "2027-01-07": "Thursday 7 January", "2027-01-16": "Saturday 16 January" };
+  var BLOCKED_DAYS = { "2026-12-24": "Christmas Eve", "2026-12-25": "Christmas Day", "2026-12-31": "New Year's Eve", "2027-01-01": "New Year's Day", "2027-01-07": "Thursday 7 January", "2027-01-16": "Saturday 16 January", "2027-02-12": "Friday 12 February" };
 
   // Hand delivery: same rules as the order book.
   // £14 an hour for the drive there, 55p a mile there and back, to the nearest £1, £6 minimum.
@@ -165,8 +165,18 @@
     $("delivWrap").hidden = method !== "delivery";
     if ($("postWrap")) $("postWrap").hidden = method !== "post";
     var min = earliest(), dateEl = $("date"); dateEl.min = min;
+    // Seasonal sets: a last date (SET.maxDate) and one fixed posting day (SET.postDate).
+    if (SET.maxDate) dateEl.max = SET.maxDate;
+    if (SET.postDate) {
+      var ppr = form.querySelector('input[name="method"][value="post"]'), canP = SET.postDate >= min;
+      if (ppr) { ppr.disabled = !canP; ppr.closest("label").classList.toggle("off", !canP); if (!canP && ppr.checked) { form.querySelector('input[name="method"][value="collection"]').checked = true; method = "collection"; $("collectWrap").hidden = false; if ($("postWrap")) $("postWrap").hidden = true; } }
+      dateEl.closest("label").hidden = method === "post";
+      if (method === "post") dateEl.value = SET.postDate; else if (dateEl.value === SET.postDate && dateEl.dataset.auto) dateEl.value = "";
+      dateEl.dataset.auto = method === "post" ? "1" : "";
+    }
     if (dateEl.value && dateEl.value < min) dateEl.value = "";
-    $("dateHint").textContent = "The earliest date you can choose is " + nice(min) + ", as this set needs at least " + Math.round(LEAD_DAYS / 7) + " weeks’ notice.";
+    if (SET.maxDate && dateEl.value > SET.maxDate) dateEl.value = "";
+    $("dateHint").textContent = SET.postDate && method === "post" ? SET.postNote : SET.maxDate ? (SET.collectNote || "") + " The earliest date you can choose is " + nice(min) + "." : "The earliest date you can choose is " + nice(min) + ", as this set needs at least " + Math.round(LEAD_DAYS / 7) + " weeks’ notice.";
     $("dateLabel").textContent = method === "delivery" ? "Delivery date" : method === "post" ? "Date you need them by" : "Collection date";
     if (gb) {
       lines.push([q + " biscuit" + (q === 1 ? "" : "s") + " (" + gb.people + " people × " + gb.each + ")", money(q * SET.group.biscuit)]);
@@ -248,6 +258,7 @@
     if (method === "collection" && !val("collectTime")) need.push(["collectTime", "your collection time"]);
     if (!val("date")) need.push(["date", "your date"]);
     else if (val("date") < $("date").min) need.push(["date", "a date on or after " + nice($("date").min)]);
+    else if (SET.maxDate && val("date") > SET.maxDate) need.push(["date", "a date on or before " + nice(SET.maxDate)]);
     else if (BLOCKED_DAYS[val("date")]) need.push(["date", "another date (I'm closed on " + BLOCKED_DAYS[val("date")] + ")"]);
     if (method === "delivery") {
       if (!form._deliv && !form._far) need.push(["postcode", "a delivery postcode I can find"]);
@@ -284,7 +295,7 @@
     var groups = [
       { title: SET.name, rows: SET.each ? [["Set", SET.contents], ["Quantity", form._qty + " biscuits"]].concat(SET.message ? [[SET.messageLabel || "Stamp wording", val("message")], ["Bow", (val("bow") === "custom" ? val("bowCustom") : val("bow")) + ", " + val("bowStyle")]].concat(form.elements.finish ? [["Finish", val("finish")]] : []) : [["Names", val("names")], ["Colour of names", val("textColour") || "Red"]]).concat([["Notes", val("notes") || "None"]])
         : [["Set", SET.contents]].concat(SET.noName && !val("childName") ? [] : [[SET.nameLabel || "Name on the biscuits", val("childName") || "Not given"]]).concat(form.elements.age ? [["Age", val("age")]] : []).concat(SET.mix ? [["Your box", mixText()], ["Total", form._qty + " " + (SET.mixUnit ? SET.mixUnit + "s" : "biscuits")]] : []).concat(SET.group ? [["Your box", groupBox().people + " people, " + groupBox().each + " biscuits each (" + form._qty + " biscuits), " + groupBox().icing + " royal icing bags, " + groupBox().sprinkles + " sprinkle bags"]] : []).concat((SET.fields || []).filter(function (f) { return val(f[0]); }).map(function (f) { return [f[1], val(f[0])]; })).concat(SET.sizes ? [["Box size", form._qty + " biscuits"]] : []).concat(SET.artwork ? [["Design", val("design") || "Set design"]].concat(val("design") === "My own artwork" ? [["Artwork notes", val("artNote") || "None"], ["Artwork files", artFiles.length ? artFiles.length + " uploaded (see files)" : "None, customer will send"]] : []) : []).concat(SET.slots ? [["Wording", slotText()]] : []).concat(form.elements.pearls ? [["Pearls", val("pearls")]] : []).concat(SET.bows ? [["Bow", (val("bow") || "White") + ", " + (val("bowStyle") || "bow on top")]] : []).concat([["Notes", val("notes") || "None"]]) },
-      { title: "Getting the order", rows: [["Method", methodName], ["Date", nice(val("date"))]].concat(method === "post" ? [["Postal address", val("postAddress")]] : []).concat(method === "delivery" ? [["Delivery address", val("address")], ["Delivery estimate", "About " + Math.round(form._deliv.miles) + " miles there and back, about " + form._deliv.mins + " mins each way" + (form._deliv.zone ? ", congestion zone (after 8pm)" : "")]] : []) },
+      { title: "Getting the order", rows: [["Method", methodName], [SET.postDate && method === "post" ? "Posted on" : "Date", nice(val("date")) + (SET.postDate && method === "post" && SET.arriveBy ? " (should arrive by " + nice(SET.arriveBy) + ")" : "")]].concat(method === "post" ? [["Postal address", val("postAddress")]] : []).concat(method === "delivery" ? [["Delivery address", val("address")], ["Delivery estimate", "About " + Math.round(form._deliv.miles) + " miles there and back, about " + form._deliv.mins + " mins each way" + (form._deliv.zone ? ", congestion zone (after 8pm)" : "")]] : []) },
       { title: "Price", rows: form._lines.concat([["Total", money(form._total)]]) },
       { title: "Customer", rows: [["Name", val("name")], ["Email", val("email")], ["Phone", val("phone")], ["Allergies or notes", val("notes") || "None"]] }
     ];
@@ -323,13 +334,15 @@
     var g = function (n) { return (alt.elements[n].value || "").trim(); };
     if (alt.elements.website.value || Date.now() - started < 5000) return;
     var need = [];
-    if (!g("change")) need.push("what you'd like different");
+    if (!SET.altFields && !g("change")) need.push("what you'd like different");
+    (SET.altRequired || []).forEach(function (r) { if (!g(r[0])) need.push(r[1]); });
+    if (SET.altFields && g("altDate") && (BLOCKED_DAYS[g("altDate")] || (SET.maxDate && g("altDate") > SET.maxDate))) need.push("another date (12 February is closed, and the last date is " + nice(SET.maxDate) + ")");
     if (!g("altName")) need.push("your name");
     if (!/^\S+@\S+\.\S+$/.test(g("altEmail"))) need.push("a valid email");
     if (need.length) { alertMsg($("altErr"), "Please add " + need.join(", ") + "."); return; }
     $("altErr").hidden = true;
     var btn = this; btn.disabled = true; btn.textContent = "Sending…";
-    var groups = [{ title: "Change request: " + SET.name, rows: [["Based on", SET.name + " (" + SET.contents + (SET.price ? ", " + money(SET.price) : "") + ")"], ["What they'd like different", g("change")], ["Date needed", g("altDate") ? nice(g("altDate")) : "Not given"]] },
+    var groups = [{ title: "Change request: " + SET.name, rows: [["Based on", SET.name + " (" + SET.contents + (SET.price ? ", " + money(SET.price) : "") + ")"], ["What they'd like different", g("change") || "See below"]].concat((SET.altFields || []).map(function (f) { return [f[1], g(f[0]) || "Not given"]; })).concat([["Date needed", g("altDate") ? nice(g("altDate")) : "Not given"]]) },
       { title: "Customer", rows: [["Name", g("altName")], ["Email", g("altEmail")], ["Phone", g("altPhone") || "Not given"]] }];
     var record = { id: uuid(), source: "website", status: "new", name: g("altName"), email: g("altEmail"), phone: g("altPhone"),
       product: "Custom biscuits", event: SET.name + " (changes)", date_needed: g("altDate") || null, budget: "To quote", answers: groups, files: [], raw: { product: "set-change", set: SET.id, change: g("change") } };
