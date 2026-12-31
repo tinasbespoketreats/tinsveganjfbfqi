@@ -336,7 +336,7 @@
       btn.textContent = "Opening secure checkout…";
       try { localStorage.setItem(DRAFT + "-pending", id); } catch (e) {}
       try {
-        var r3 = await fetch(CFG.checkout, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ id: id, qty: s.q, shape: s.shape, piping: s.piping, pipingColour: val("pipingColour"),
+        var r3 = await fetch(CFG.checkout, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ answers: groups, id: id, qty: s.q, shape: s.shape, piping: s.piping, pipingColour: val("pipingColour"),
           wrap: s.wrap, method: s.method, postcode: val("postcode"), slot: val("slot"), date: val("date"), name: val("name"), email: val("email") }) });
         var c = await r3.json();
         if (c.url) {

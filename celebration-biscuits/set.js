@@ -330,7 +330,7 @@
     if (ok === "saved" && CFG.checkout) {
       btn.textContent = "Opening secure checkout…";
       try {
-        var r3 = await fetch(CFG.checkout, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ product: "set", set: SET.id, id: id, fields: { wrapBow: val("wrapBow") }, qty: form._qty, mix: mixCounts(), group: groupBox(), custom: custOn(), customCount: val("customCount"), shape: val("shape"), size: SET.sizes ? form._qty : null, design: val("design"), bow: !!SET.bows, childName: val("childName"), age: val("age"), method: method, postcode: val("postcode"), slot: val("slot"), date: val("date"), name: val("name"), email: val("email") }) });
+        var r3 = await fetch(CFG.checkout, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ answers: groups, product: "set", set: SET.id, id: id, fields: { wrapBow: val("wrapBow") }, qty: form._qty, mix: mixCounts(), group: groupBox(), custom: custOn(), customCount: val("customCount"), shape: val("shape"), size: SET.sizes ? form._qty : null, design: val("design"), bow: !!SET.bows, childName: val("childName"), age: val("age"), method: method, postcode: val("postcode"), slot: val("slot"), date: val("date"), name: val("name"), email: val("email") }) });
         var c = await r3.json();
         if (c.url) {
           if (window.gtag) gtag("event", "begin_checkout", { item_category: "Celebration sets", value: form._total, currency: "GBP" });

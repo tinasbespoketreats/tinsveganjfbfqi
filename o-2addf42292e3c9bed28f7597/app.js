@@ -17,10 +17,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 // Reference numbers, worked out automatically (never typed). An enquiry is ENQ- plus the start of its id, the same as in the customer's email.
 // An order made from an enquiry keeps that enquiry's reference; a website (Stripe) order uses TBT-, the same as its confirmation email.
 const enqRef = e => 'ENQ-' + String(e && e.id || '').replace(/[^a-z0-9]/gi, '').slice(0, 6).toUpperCase();
-const orderRef = o => { if (!o) return ''; const e = (S.enquiries || []).find(x => x.order_id === o.id); if (e) return enqRef(e); if (o.enquiryRef) return o.enquiryRef; if (o.stripeId) return 'TBT-' + String(o.stripeId).replace(/^cs_(live|test)_/, '').replace(/[^a-z0-9]/gi, '').slice(-6).toUpperCase(); return ''; };
+const orderRef = o => { if (!o) return ''; const e = (S.allEnq || S.enquiries || []).find(x => x.order_id === o.id); if (e) return enqRef(e); if (o.enquiryRef) return o.enquiryRef; if (o.stripeId) return 'TBT-' + String(o.stripeId).replace(/^cs_(live|test)_/, '').replace(/[^a-z0-9]/gi, '').slice(-6).toUpperCase(); return ''; };
 const orderEnq = o => { const en = (S.enquiries || []).find(x => x.order_id === o.id || (o.enquiryId && x.id === o.enquiryId)); return en && (en.files || []).length ? en : null; };
 const refTag = r => r ? ` <span class="pill">Ref ${esc(r)}</span>` : '';
-const isWeb = o => !!(o && (o.stripeId || o.source === 'Website (Stripe)')), WEB_PILL = '<span class="pill web">Website order</span>';
+const isWeb = o => !!(o && (o.stripeId || o.source === 'Website (Stripe)')), WEB_PILL = '<span class="pill web">Website sale</span>';
 const fmt = (s, o = {day: 'numeric', month: 'short', year: 'numeric'}) => s ? new Date(s + 'T12:00:00').toLocaleDateString('en-GB', o) : '';
 const toast = m => { const t = document.getElementById('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3200); };
 const what = o => o.product ? o.product : o.orderType === 'sample' ? 'Sample box (' + (o.biscuitQty || PRICING.sample.qty) + ' biscuits)' : [o.biscuits && (o.biscuitQty || '?') + ' biscuits', o.cupcakes && (o.cupcakeQty || '?') + ' cupcakes'].filter(Boolean).join(' + ') || 'Items not set';
@@ -135,8 +135,10 @@ function trackingText(o, no) {
 }
 // Sends the thank-you once per order. Website (Stripe) orders get it too, from 31 Dec 2026, because Stripe's receipt has no collection details. force = Tina pressed the button.
 const WEB_THANKS_FROM = '2026-12-31';
+// From 31 Dec 2026 9pm the website's checkout script sends the customer's thank-you the moment they pay, so the order book doesn't send a second one.
+const WEB_AUTO_FROM = '2026-12-31T21:00:00.000Z';
 async function sendThanks(o, force) {
-  if (!o || (isWeb(o) && !force && (o.createdAt || '').slice(0, 10) < WEB_THANKS_FROM) || !o.balancePaid || !o.email || (o.thanksSentAt && !force) || o.example) return;
+  if (!o || (isWeb(o) && !force) || !o.balancePaid || !o.email || (o.thanksSentAt && !force) || o.example) return;
   if (!S.cal) { toast('Paid. Connect Google (Calendar and email) so thank-you emails send by themselves.'); return; }
   try { await calPost(S.cal, {action: 'mail', to: o.email, subject: "Thank you for your order 💜 Your receipt from Tina's Bespoke Treats", title: 'Thank you for your order', body: thanksText(o)});
     await S.db.doc('orders/' + o.id).update({thanksSentAt: today(), updatedAt: new Date().toISOString()}); toast('Thank-you email sent to ' + firstOf(o)); }
@@ -192,7 +194,7 @@ function viewOrder() {
   ${o.orderType === 'sample' ? `<div class="notice"><span><b>Sample box.</b> If they book a full order, take ${gbp(PRICING.sample.price)} off it.</span></div>` : ''}
   ${o.allergies ? `<div class="notice bad"><span class="allergy">Allergies: ${esc(o.allergies)}</span></div>` : ''}
   <div class="total" id="payBox"><div><span>Treats</span><span>${gbp(s.treats)}</span></div>${sendsOut(o) ? `<div><span>${o.fulfilment === 'post' ? 'Postage' : 'Delivery'}</span><span>${gbp(s.delivery)}</span></div>` : ''}<div class="big"><span>Order income</span><span>${gbp(s.income)}</span></div><div><span>Expenses on this order</span><span>${gbp(s.costs)}</span></div>${costRows(o)}<div><span>Profit</span><span class="${s.profit < 0 ? 'neg' : ''}">${gbp(s.profit)}</span></div><div><span>Deposit received</span><span>${gbp(s.deposit)}</span></div><div class="big"><span>Payment outstanding</span><span>${gbp(s.outstanding)}</span></div></div>
-  ${o.balancePaid && o.status !== 'Cancelled' ? `<section class="card"><h3>Thank-you email</h3>${o.thanksSentAt ? `<span>Sent to ${esc(o.email)} on ${fmt(o.thanksSentAt)}.</span>` : o.email ? `<span class="hint">${isWeb(o) ? "Your thank-you email goes to them by itself when their website payment comes in." : "Your thank-you email goes to them by itself when you mark the order as paid."}</span><div class="row"><button id="thanksSend">Send thank-you email now</button></div>` : '<span class="hint">Add their email address (Edit order) to send a thank-you email.</span>'}</section>` : ''}
+  ${o.balancePaid && o.status !== 'Cancelled' ? `<section class="card"><h3>Thank-you email</h3>${o.thanksSentAt ? `<span>Sent to ${esc(o.email)} on ${fmt(o.thanksSentAt)}${o.thanksAuto ? ', by the website, as soon as they paid' : ''}.</span>` : o.email ? `<span class="hint">${isWeb(o) ? "Your thank-you email goes to them by itself when their website payment comes in." : "Your thank-you email goes to them by itself when you mark the order as paid."}</span><div class="row"><button id="thanksSend">Send thank-you email now</button></div>` : '<span class="hint">Add their email address (Edit order) to send a thank-you email.</span>'}</section>` : ''}
   ${o.status !== 'Cancelled' && !o.example && reviewDay(o) ? `<section class="card"><h3>Google review request</h3><span class="hint">${o.reviewAskedAt ? `Sent to ${esc(o.email)} on ${fmt(o.reviewAskedAt)}.` : !o.email ? 'Add an email address to this order so it can be sent.' : `${o.status === 'Completed' ? 'Goes to them by itself on' : 'Once the order is marked as Completed, it goes to them by itself on'} ${fmt(reviewDay(o) >= today() ? reviewDay(o) : addDays(today(), 1))} (between 10am and 11am).`}</span></section>` : ''}
   ${o.fulfilment === 'post' && o.status !== 'Cancelled' ? `<section class="card" id="trackCard"><h3>Tracking number</h3>${o.trackingSentAt ? `<span>Sent to ${esc(o.email)} on ${fmt(o.trackingSentAt)}: <b>${esc(o.trackingNumber)}</b>. <a href="${trackUrl(o.trackingNumber)}" target="_blank" rel="noopener">Track it</a></span><p class="hint">Need to change it? Type the new number below and send again.</p>` : `<p class="hint">Type the Royal Mail tracking number when you post it. Your customer gets an email with the number and a link to track it, and the order is marked as posted.</p>`}
     <div class="row"><input type="text" id="trackNo" maxlength="40" placeholder="e.g. AB123456789GB" value="${esc(o.trackingSentAt ? '' : o.trackingNumber || '')}" style="flex:1 1 200px;text-transform:uppercase" autocomplete="off"><button class="primary" id="trackSend">${o.trackingSentAt ? 'Send new number' : 'Send tracking to customer'}</button></div>
@@ -303,7 +305,7 @@ function enqQty(e) {
   return '';
 }
 async function loadEnquiries() {
-  try { S.enquiries = (await TB.query('enquiries?select=*&order=created_at.desc')) || []; S.enqMissing = false; }
+  try { S.allEnq = (await TB.query('enquiries?select=*&order=created_at.desc')) || []; S.enquiries = S.allEnq.filter(e => !(e.raw && e.raw.buyNow)); /* Buy now card orders are website sales, not enquiries */ S.enqMissing = false; }
   catch (x) { if (x.status === 401) throw x; S.enqMissing = true; }
   S.enqLoaded = true;
 }
@@ -1185,14 +1187,14 @@ async function importStripeNow() {
         fulfilment: post ? 'post' : meta.method === 'delivery' ? 'delivery' : 'collection', deliveryAddress: x.address, status: 'Confirmed', createdAt: paid, updatedAt: new Date().toISOString()};
       // The full order the customer filled in on the website (words, colours, shapes, wrapping, allergies…) is saved as an enquiry
       // just before they pay; its id comes back from Stripe, so copy every answer into the order.
-      const enq = meta.enquiry_id && (S.enquiries || []).find(e => e.id === meta.enquiry_id);
+      const enq = meta.enquiry_id && (S.allEnq || S.enquiries || []).find(e => e.id === meta.enquiry_id);
       if (enq) {
         const groups = (enq.answers || []).filter(g => g && g.rows && !/^customer$/i.test(g.title || ''));
         base.details = 'FULL ORDER FROM THE WEBSITE\n' + groups.map(g => (g.title ? g.title.toUpperCase() + '\n' : '') + g.rows.filter(r => r && r[1] !== '' && r[1] != null).map(r => r[0] + ': ' + r[1]).join('\n')).join('\n\n') + '\n\n' + base.details;
         base.enquiryId = enq.id; base.phone = base.phone || enq.phone || ''; base.customerName = enq.name || base.customerName;
         if (!base.deliveryAddress) { const addr = groups.flatMap(g => g.rows).find(r => /address/i.test(r[0] || '')); if (addr) base.deliveryAddress = addr[1]; }
       }
-      const o = {...base, ...ruleDates(base, ruleFor(items), picked), costs: [feeLine(x.total)], stripeFee: true, cellophane: post, productInfo: (ruleFor(items) || {}).info || ''};
+      const o = {...base, ...ruleDates(base, ruleFor(items), picked), costs: [feeLine(x.total)], stripeFee: true, ...(paid >= WEB_AUTO_FROM ? {thanksSentAt: paid.slice(0, 10), thanksAuto: true} : {}), cellophane: post, productInfo: (ruleFor(items) || {}).info || ''};
       const oid = await stripeUuid(x.id);
       await TB.put('orders', oid, o);
       if (enq) { try { await TB.patchRow('enquiries', enq.id, {order_id: oid, status: 'confirmed', updated_at: new Date().toISOString()}); enq.order_id = oid; enq.status = 'confirmed'; } catch (x) {} }
