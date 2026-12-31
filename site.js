@@ -1,3 +1,19 @@
+// Allergies notice on every page, and beside every Buy now button.
+(function () {
+  var msg = '<b>Allergies or dietary requirements?</b> Please <a href="/contact/">speak with me before you order</a>, or <a href="/quote/">request a custom order</a> instead.';
+  var head = document.querySelector(".site-head");
+  if (head && !document.querySelector(".allergy-strip")) {
+    var strip = document.createElement("div"); strip.className = "allergy-strip"; strip.setAttribute("role", "note");
+    strip.innerHTML = '<div class="wrap"><span class="al-ico" aria-hidden="true">!</span><p>' + msg + '</p></div>';
+    head.insertAdjacentElement("afterend", strip);
+  }
+  document.querySelectorAll(".pb-summary").forEach(function (box) {
+    if (box.querySelector(".allergy-note")) return;
+    var n = document.createElement("p"); n.className = "allergy-note"; n.innerHTML = msg;
+    var btn = box.querySelector("button.btn.solid, .btn.solid");
+    if (btn) btn.insertAdjacentElement("beforebegin", n); else box.appendChild(n);
+  });
+})();
 // Seasonal promos: anything with data-until="YYYY-MM-DD" hides itself after that date (e.g. Valentine's).
 (function () {
   var d = new Date(), t = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");

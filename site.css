@@ -491,3 +491,14 @@ a.ck-logo-wrap:hover .ck-logo{transform:rotate(-4deg) scale(1.02)}
 .val-info h3{font:400 clamp(22px,2.8vw,28px)/1.2 var(--display);color:#B3264B;margin:0 0 10px}
 .val-info ul{margin:0;padding-left:20px;display:grid;gap:8px;font-size:clamp(16px,1.8vw,17px)}
 .emo{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Twemoji Mozilla",sans-serif;font-style:normal;font-weight:400}
+
+/* Allergies notice */
+.allergy-strip{background:#FFF6E5;border-bottom:1px solid #F1D9A8;color:var(--ink);font-size:15px;line-height:1.45}
+.allergy-strip .wrap{display:flex;align-items:center;gap:10px;padding-top:9px;padding-bottom:9px;justify-content:center;text-align:center}
+.allergy-strip p{margin:0}
+.allergy-strip a,.allergy-note a{color:var(--purple);font-weight:700}
+.al-ico{flex:none;width:22px;height:22px;border-radius:50%;background:#C7861B;color:#fff;font:800 14px/22px var(--body);text-align:center}
+.allergy-note{background:#FFF6E5;border:1px solid #F1D9A8;border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.45;margin:0 0 12px;color:var(--ink)}
+@media (max-width:640px){.allergy-strip{font-size:14px}.allergy-strip .wrap{text-align:left;justify-content:flex-start}}
+.pb-check{min-width:0;max-width:100%}.pb-step input[type=file]{max-width:100%;min-width:0}
+.pb-check>span{min-width:0;flex:1 1 0}.pb-check em{white-space:normal}
