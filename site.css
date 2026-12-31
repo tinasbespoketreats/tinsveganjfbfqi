@@ -637,3 +637,43 @@ a.ck-logo-wrap:hover .ck-logo{transform:rotate(-4deg) scale(1.02)}
 .qb-val .qb-quote .emo{font-style:normal;font-size:.72em;vertical-align:.08em}
 .qb-hearts{width:64px;height:20px;color:#AE98C2}
 @media (max-width:700px){.qb-val .qb-quote{font-size:clamp(27px,8.4vw,40px)}}
+
+/* ===== Phones: a cleaner, more professional top of the homepage =====
+   Edge-to-edge photos with no frames, plain cream backgrounds, Valentine's kept but calmer. */
+@media (max-width:700px){
+  .home-hero{background:var(--cream);padding-top:0}
+  .hh-slider{max-width:none;width:100vw;margin-left:calc(50% - 50vw);margin-right:0}
+  .hh-track{border:0;border-radius:0;box-shadow:none;background:none}
+  .hh-slide{aspect-ratio:4/4.6}
+  .hh-slide span{left:16px;bottom:16px;font-size:14px}
+  .hh-dots{margin-top:12px}
+
+  .val-band{background:var(--cream);padding:28px 0 0}
+  .val-band::before,.val-band::after{display:none}
+  .val-media{max-width:none;width:100vw;margin-left:calc(50% - 50vw);margin-bottom:22px}
+  .val-main img{width:100%;aspect-ratio:4/4.4;border:0;border-radius:0;box-shadow:none}
+  .val-vid{display:none}
+  .val-price{top:auto;bottom:14px;right:16px;width:78px;height:78px;background:var(--purple);box-shadow:none}
+  .val-price b{font-size:24px}
+  .val-copy .eyebrow{color:var(--lilac-text,#8E74A8)}
+  .val-copy h2 em{color:var(--purple)}
+  .val-points li{border-color:var(--lilac-line)}
+  .val-points span{color:#C46A86}
+  .val-dates{border:1px solid var(--lilac-line);background:#fff}
+  .val-band .btn.solid,.val-personal .btn.solid{background:var(--purple);border-color:var(--purple)}
+
+  .val-personal{background:none;border:0;border-radius:0;box-shadow:none;padding:0 var(--gr,20px) 8px var(--gl,20px);margin-top:0}
+  .val-p-img{max-width:none;width:100vw;margin-left:calc(50% - 50vw)}
+  .val-p-img img{border-radius:0;aspect-ratio:4/4.2}
+  .val-p-copy .eyebrow{color:#C46A86}
+  .val-p-copy h3 em{color:#C46A86}
+  .val-p-price,.val-personal .val-p-price{color:var(--purple)}
+}
+
+/* Valentine's quote: a solid block of brand purple, white words, lilac italics */
+.qb-val{background:var(--purple);color:#fff;border:0}
+.qb-val .qb-eyebrow{color:#E9D7F2}
+.qb-val .qb-quote{color:#fff}
+.qb-val .qb-quote em{color:#D9C2EA}
+@media (max-width:700px){.qb-val{margin-block:28px 0;padding:34px 0}}
+@media (max-width:700px){.hh-pill{color:var(--purple);border-color:var(--lilac-line)}.hh-pill span{color:#C46A86}}
