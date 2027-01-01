@@ -233,3 +233,9 @@ tfoot td{font-weight:800;border-top:2px solid var(--line);border-bottom:0}
 .ansedit{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;white-space:pre-wrap;overflow-wrap:anywhere;padding:2px 6px;margin:-2px -6px;border-radius:6px}
 .ansedit:hover,.ansedit:focus-visible{background:var(--soft, #f4eef8);outline:1px dashed var(--muted)}
 .ans-group dd textarea{width:100%;margin-bottom:6px}
+
+/* Money: choose any month */
+.monthpick{gap:6px;flex-wrap:wrap;align-items:center}
+.monthpick select{min-height:44px;font-weight:700}
+.mstep{min-width:44px;min-height:44px;padding:0;font-size:22px;line-height:1;border-radius:50%}
+.mprofit .mpay{display:block;margin-top:6px;font-size:12.5px;line-height:1.4;opacity:.85}
