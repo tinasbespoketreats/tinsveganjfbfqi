@@ -308,6 +308,22 @@ async function loadEnquiries() {
   try { S.allEnq = (await TB.query('enquiries?select=*&order=created_at.desc')) || []; S.enquiries = S.allEnq.filter(e => !(e.raw && e.raw.buyNow)); /* Buy now card orders are website sales, not enquiries */ S.enqMissing = false; }
   catch (x) { if (x.status === 401) throw x; S.enqMissing = true; }
   S.enqLoaded = true;
+  clearPastEnquiries();
+}
+// Enquiries whose date has passed are removed automatically (with their photos), unless they became an order.
+// e.g. an enquiry for 30 December is removed on 31 December. Confirmed orders are never touched.
+async function clearPastEnquiries() {
+  const t = today(), old = (S.allEnq || []).filter(e => e.date_needed && String(e.date_needed).slice(0, 10) < t && !e.order_id && e.status !== 'confirmed');
+  if (!old.length) return;
+  for (const e of old) {
+    try {
+      await TB.del('enquiries', e.id);
+      const paths = (e.files || []).map(f => f && f.path).filter(Boolean);
+      if (paths.length) TB.removeFrom(ENQ_BUCKET, paths).catch(() => {});
+      S.allEnq = S.allEnq.filter(x => x.id !== e.id); S.enquiries = S.enquiries.filter(x => x.id !== e.id);
+    } catch (x) { console.warn('Could not remove past enquiry', e.id, x); }
+  }
+  if (typeof render === 'function') try { render(); } catch (x) {}
 }
 async function enqSave(id, patch, msg) {
   try {
